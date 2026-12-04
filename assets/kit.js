@@ -1506,7 +1506,7 @@
         const x = cx(k) - bw / 2;
         const isHi = o.hi === null || o.hi === undefined || k === o.hi;
         const fill = d.color || (isHi ? o.color : o.dim);
-        if (d.v <= 0) { s += `<rect class="col" x="${x.toFixed(2)}" y="${(y(0) - 1.5).toFixed(2)}" width="${bw.toFixed(2)}" height="1.5" rx=".75" fill="var(--viz-muted)"/>`; return; }
+        if (d.v <= 0) { s += `<rect class="col" data-k="${k}" x="${x.toFixed(2)}" y="${(y(0) - 1.5).toFixed(2)}" width="${bw.toFixed(2)}" height="1.5" rx=".75" fill="${d.color || 'var(--viz-muted)'}"/>`; return; }
         const y0 = y(d.v), r = Math.min(4, bw / 2, (y(0) - y0) / 2);
         s += `<path class="col" data-k="${k}" fill="${fill}" d="M${x.toFixed(2)} ${y(0)}V${(y0 + r).toFixed(2)}Q${x.toFixed(2)} ${y0.toFixed(2)} ${(x + r).toFixed(2)} ${y0.toFixed(2)}H${(x + bw - r).toFixed(2)}Q${(x + bw).toFixed(2)} ${y0.toFixed(2)} ${(x + bw).toFixed(2)} ${(y0 + r).toFixed(2)}V${y(0)}Z"/>`;
       });
