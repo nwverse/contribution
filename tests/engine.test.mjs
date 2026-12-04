@@ -159,9 +159,63 @@ const collabBonus = weeklyScore(0, 0, RULES.score.collab).bonus;
 // 下面两条用例的时间在 RULES.newbie.since 之前，只测首次贡献起算的考核期，关掉补考
 const NO_SINCE = { ...RULES, newbie: { ...RULES.newbie, since: null } };
 
+test('a comment-only thread on another person’s PR uses the configured weight', () => {
+  assert.equal(RULES.score.prCommentWeight, 0.2);
+  for (const rules of [RULES, { ...RULES, score: { ...RULES.score, collab: 2, prCommentWeight: 0.4 } }]) {
+    const board = computeBoard(activityData({ prs: [activityPr({ comments: [comment(FIRST)] })] }), rules, NOW);
+    const p = board.people.find((x) => x.login === collaborator.login);
+    const raw = rules.score.collab * rules.score.prCommentWeight;
+    close(p.bonusCollab, rules.weeklyScoreCaps.collab * raw / (rules.weeklyScoreCaps.collab + raw));
+    assert.equal(p.collab, 1);
+    assert.equal(p.prCommentOnly, 1);
+    assert.equal(p.bonusPr, 0);
+  }
+});
+
+for (const scenario of [
+  { name: 'a later review', reviews: [review(LATEST)], comments: [comment(FIRST)] },
+  { name: 'a later merge', mergedAt: LATEST, mergedBy: collaborator, comments: [comment(FIRST)] },
+  { name: 'an earlier review and later comments', reviews: [review(FIRST)], comments: [comment(LATEST)] },
+  { name: 'an earlier merge and later comments', mergedAt: FIRST, mergedBy: collaborator, comments: [comment(LATEST)] },
+]) {
+  test(`PR collaboration keeps the earliest week and highest weight: ${scenario.name}`, () => {
+    const board = computeBoard(activityData({ prs: [activityPr(scenario)] }), RULES, NOW);
+    const p = board.people.find((x) => x.login === collaborator.login);
+    assert.equal(p.collab, 1);
+    assert.equal(p.prCommentOnly, 0);
+    assert.equal(p.firstAt, Date.parse(FIRST));
+    assert.equal(p.lastAt, Date.parse(LATEST));
+    close(p.bonusCollab, collabBonus);
+    assert.equal(p.weekly.size, 1);
+    close(p.weekly.get(board.weeks[0].start), collabBonus);
+    assert.equal(p.weekly.has(board.weeks.at(-1).start), false);
+  });
+}
+
+test('PR comment weight leaves issue collaboration and PR production unchanged', () => {
+  const board = computeBoard(activityData({
+    prs: [activityPr({ mergedAt: FIRST, mergedBy: activityAuthor, comments: [comment(FIRST, activityAuthor)] }),
+      { ...activityPr(), number: 2 }],
+    issues: [activityIssue([comment(FIRST), comment(LATEST)])],
+  }), RULES, NOW);
+  const owner = board.people.find((p) => p.login === activityAuthor.login);
+  const commenter = board.people.find((p) => p.login === collaborator.login);
+  for (const p of [owner, commenter]) {
+    assert.equal(p.collab, 1);
+    assert.equal(p.prCommentOnly, 0);
+    close(p.bonusCollab, collabBonus);
+  }
+  assert.equal(owner.issuesFiled, 1);
+  assert.equal(owner.opened, 2);
+  assert.equal(owner.merged, 1);
+  const raw = 1 + RULES.score.lines * Math.log10(2) + RULES.score.commits;
+  close(owner.bonusPr, RULES.weeklyScoreCaps.pr * raw / (RULES.weeklyScoreCaps.pr + raw));
+  assert.equal(commenter.bonusPr, 0);
+});
+
 for (const scenario of [
   { name: 'PR reviews', prs: [activityPr({ reviews: [review(FIRST), review(LATEST)] })] },
-  { name: 'PR comments', prs: [activityPr({ comments: [comment(FIRST), comment(LATEST)] })] },
+  { name: 'PR comments', prs: [activityPr({ comments: [comment(LATEST), comment(FIRST), comment(LATEST)] })], weight: RULES.score.prCommentWeight, prCommentOnly: 1 },
   { name: 'merging a previously reviewed PR', prs: [activityPr({ reviews: [review(FIRST)], mergedAt: LATEST, mergedBy: collaborator })], currentActive: 2 },
   { name: 'issue comments', issues: [activityIssue([comment(FIRST), comment(LATEST)])] },
 ]) {
@@ -174,7 +228,8 @@ for (const scenario of [
     assert.equal(person.dormant, false);
     assert.equal(currentWeek.active, scenario.currentActive || 1);
     assert.equal(person.collab, 1);
-    close(person.bonus, collabBonus);
+    assert.equal(person.prCommentOnly, scenario.prCommentOnly || 0);
+    close(person.bonus, weeklyScore(0, 0, RULES.score.collab * (scenario.weight ?? 1)).bonus);
     assert.equal(person.weekly.size, 1);
     assert.equal(person.weekly.has(currentWeek.start), false);
     assert.equal(person.activeWeeks, 2);

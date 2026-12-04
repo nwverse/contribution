@@ -138,6 +138,40 @@ test('upload keeps the batched scan when every issue was already found', (t) => 
   assert.equal(count(requests, 'issues(first: 100, after'), 0);
 });
 
+test('upload serializes PR comment-only counts without exposing private source data', (t) => {
+  const world = issueWorld('complete');
+  world.members = ['fixture-inactive'];
+  world.repos[0].items.push(pr('fixture-project', 2, 'fixture-recent', {
+    createdAt: '2026-11-01T00:00:00Z',
+    comments: [['fixture-commenter', '2026-11-01T01:00:00Z'], ['fixture-commenter', '2026-11-01T02:00:00Z']],
+  }));
+  const { board } = run(sandbox(t), world);
+  const commenter = board.people.find((p) => p.login === 'fixture-commenter');
+  assert.equal(commenter.prCommentOnly, 1);
+  assert.equal(commenter.collab, 1);
+  assert.equal(commenter.bonusCollab, 0.2); // Rounded after applying the weekly curve.
+  assert.ok(board.people.every((p) => Number.isInteger(p.prCommentOnly)));
+  assert.equal(board.people.find((p) => p.login === 'fixture-recent').prCommentOnly, 0);
+  assert.equal(board.summary.members - board.summary.memberContributors, 1);
+  assert.deepEqual(Object.keys(board).sort(), ['generatedAt', 'limits', 'now', 'org', 'people', 'schema', 'summary', 'weeks']);
+  const output = JSON.stringify(board);
+  assert.ok(!output.includes('fixture-project'));
+  assert.ok(!output.includes('fixture-inactive'));
+  const forbidden = new Set(['repos', 'prs', 'threads', 'number', 'title', 'url', 'body', 'comments', 'reviews', 'inactiveMembers']);
+  const check = (value) => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value)) {
+      // Organization summaries expose only counts, including PRs and inactive members.
+      if (forbidden.has(key)) {
+        assert.equal(value, board.summary, key);
+        assert.equal(typeof child, 'number', key);
+      }
+      check(child);
+    }
+  };
+  check(board);
+});
+
 test('a warm run reads recently updated items for repositories beyond the first page', (t) => {
   const dir = sandbox(t);
   const world = issueWorld('complete');
