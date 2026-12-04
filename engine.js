@@ -12,8 +12,9 @@ const RULES = {
     // 单个合入 PR：1 + lines × log10(1 + 改动行) + commits × log2(1 + commit 数)，再乘模型系数
     lines: 0.25,
     commits: 0.15,
-    // 每参与一个他人的 PR 或 issue
+    // 每个协作线程的基础分；单纯在他人 PR 下评论乘 prCommentWeight
     collab: 1,
+    prCommentWeight: 0.2,
   },
   // 按 commit 作者与共同作者（Co-Authored-By）的名字识别模型，PR 分乘以 weight。
   // 名字去掉括号部分后整体比对，括号里的内容单独比对，例如「Claude Opus 5.5 (1M context)」「Alex Chen (Claude Opus 5.5)」。
@@ -215,15 +216,25 @@ function computeBoard(data, rules, now) {
     }
     return p;
   };
-  // 记录一次「参与他人工作」：同一个 PR 或 issue 只算一次，取最早时间
-  const touch = (actor, t, key, owner) => {
+  // 同一个 PR 或 issue 只算一次，保留最早参与时间，仅按截至 now 的动作升级权重与全额协作标记
+  const touch = (actor, t, key, owner, weight = 1, full = true) => {
     const login = human(actor);
     if (!login || login === owner || t == null) return;
     const p = get(login);
     // 每次有效协作都更新活动时间；线程去重只影响计分。
     p.activityTimes.push(t);
-    const prev = p.threads.get(key);
-    if (prev === undefined || t < prev) p.threads.set(key, t);
+    let prev = p.threads.get(key);
+    if (prev === undefined) {
+      prev = { t, weight: 0, full: false };
+      p.threads.set(key, prev);
+    }
+    else {
+      prev.t = Math.min(prev.t, t);
+    }
+    if (t <= now) {
+      prev.weight = Math.max(prev.weight, weight);
+      prev.full = prev.full || full;
+    }
   };
 
   const stats = { prs: 0, merged: 0, mergedReviewed: 0, mergedSelf: 0, mergedAi: 0, truncated: 0, issues: 0 };
@@ -261,7 +272,7 @@ function computeBoard(data, rules, now) {
         if (login && login !== owner) reviewed = true;
         touch(r.author, toTime(r.submittedAt), key, owner);
       }
-      for (const c of pr.comments.nodes) touch(c.author, toTime(c.createdAt), key, owner);
+      for (const c of pr.comments.nodes) touch(c.author, toTime(c.createdAt), key, owner, rules.score.prCommentWeight, false);
       if (merged) {
         stats.merged++;
         if (reviewed) stats.mergedReviewed++;
@@ -303,7 +314,7 @@ function computeBoard(data, rules, now) {
       const key = `${repo.name}!${issue.number}`;
       if (owner && !rules.invalidIssueReasons.includes(issue.stateReason)) {
         const p = get(owner);
-        p.threads.set(key, toTime(issue.createdAt));
+        p.threads.set(key, { t: toTime(issue.createdAt), weight: 1, full: true });
         p.activityTimes.push(toTime(issue.createdAt));
         p.issuesFiled++;
       }
@@ -318,12 +329,12 @@ function computeBoard(data, rules, now) {
   for (const p of people.values()) {
     const mergedPrs = p.prs.filter((x) => x.merged);
     const mergedTimes = mergedPrs.map((x) => x.merged).sort((a, b) => a - b);
-    const threadTimes = [...p.threads.values()].sort((a, b) => a - b);
+    const threads = [...p.threads.values()];
     // 动作：合入 PR 与直接推送的得分拆成规模部分 pr 与模型加减 model（扣分工具为负）；协作得分 collab
     const acts = [
       ...mergedPrs.map((x) => ({ t: x.merged, pr: x.raw, model: x.raw * (x.model.weight - 1), collab: 0 })),
       ...p.direct.map((x) => ({ t: x.t, pr: x.raw, model: x.raw * (x.model.weight - 1), collab: 0 })),
-      ...threadTimes.map((t) => ({ t, pr: 0, model: 0, collab: rules.score.collab })),
+      ...threads.map((x) => ({ t: x.t, pr: 0, model: 0, collab: rules.score.collab * x.weight })),
     ].sort((a, b) => a.t - b.t);
     const allTimes = [...p.prs.map((x) => x.created), ...acts.map((a) => a.t), ...p.activityTimes];
     const firstAt = Math.min(...allTimes);
@@ -426,7 +437,8 @@ function computeBoard(data, rules, now) {
 
     const cur = prStatsAt(now);
     const score = scoreAt(now);
-    const collab = threadTimes.length;
+    const collab = threads.length;
+    const prCommentOnly = threads.filter((x) => x.t <= now && !x.full).length;
     const weeksIn = (now - firstAt) / WEEK;
     // 形态只看当前魔力：通过新手考核，或魔力达到第二级门槛，即孵化；孵化后取魔力达到的最高一级
     let level = null;
@@ -463,6 +475,7 @@ function computeBoard(data, rules, now) {
       resolved: cur.resolved,
       rate: cur.rate,
       collab,
+      prCommentOnly,
       issuesFiled: p.issuesFiled,
       bonus: score.bonus,
       bonusPr: score.pr,

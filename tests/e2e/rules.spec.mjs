@@ -1,5 +1,5 @@
 // 规则页：八个小节齐全，手写说明在场，明细表可展开、可排序。
-import { test, expect, open, BOARD } from './fixtures.mjs';
+import { test, expect, open, BOARD, RULES } from './fixtures.mjs';
 
 const SECTIONS = ['贡献度公式', '计分因子', '合入 PR 的模型分布', '合入率与警告线', '活力与掉队', '名词解释', '完整明细表', '口径与盲区'];
 
@@ -48,6 +48,32 @@ test('新公式页显示独立的 PR 与协作递减曲线', async ({ page }) =>
   await expect(formula).toContainText('10C ÷ (10 + C)');
   await expect(formula).toContainText('10×3/(10+3) = 2.3');
   await expect(formula).toContainText('原始 PR 分');
+});
+
+test('单纯他人 PR 评论的协作系数说明 @mobile', async ({ page }) => {
+  await open(page, '/rules.html');
+  const explanation = `单纯在他人 PR 下评论按 ×${RULES.score.prCommentWeight} 计协作分`;
+  for (const selector of ['#formulaCard', '#collabFactorNote', '#termsDl', '#blindList']) {
+    await expect(page.locator(selector)).toContainText(explanation);
+    await expect(page.locator(selector)).toContainText('提交正式 review、合入他人 PR、自提/评论 issue 与新 PR 均按原样计算');
+  }
+  await expect(page.locator('#formulaCard')).toContainText(`C = Σ协作权重 × ${RULES.score.collab}`);
+  const row = page.locator('#collabFactors tbody tr').filter({ hasText: '单纯在他人 PR 下评论' });
+  await expect(row).toContainText(`×${RULES.score.prCommentWeight}`);
+});
+
+test('PR 评论系数说明跟随 RULES.score 变化', async ({ page }) => {
+  const weight = 0.4;
+  await page.route('**/engine.js', async (route) => {
+    const response = await route.fetch();
+    const source = (await response.text()) + `\nRULES.score.prCommentWeight = ${weight};`;
+    await route.fulfill({ response, body: source });
+  });
+  await open(page, '/rules.html');
+  for (const selector of ['#formulaCard', '#collabFactorNote', '#termsDl', '#blindList']) {
+    await expect(page.locator(selector)).toContainText(`单纯在他人 PR 下评论按 ×${weight} 计协作分`);
+  }
+  await expect(page.locator('#collabFactors tbody tr').first()).toContainText(`×${weight}`);
 });
 
 test('排行榜 PR 计算器随 PR 数增加而单调增加', async ({ page }) => {
