@@ -139,6 +139,7 @@ test('curve budgets come from the supplied rules', () => {
 const FIRST = '2026-08-01T12:00:00Z';
 const LATEST = '2026-11-04T10:00:00Z';
 const NOW = Date.parse('2026-11-04T12:00:00Z');
+const FUTURE = '2026-11-05T12:00:00Z';
 const activityAuthor = { login: 'author', __typename: 'User' };
 const collaborator = { login: 'collaborator', __typename: 'User' };
 const comment = (createdAt, actor = collaborator) => ({ author: actor, createdAt });
@@ -170,6 +171,53 @@ test('a comment-only thread on another person’s PR uses the configured weight'
     assert.equal(p.prCommentOnly, 1);
     assert.equal(p.bonusPr, 0);
   }
+});
+
+for (const scenario of [
+  { name: 'review inserted before comments', reviews: [review(FUTURE)], comments: [comment(FIRST)] },
+  { name: 'merge inserted after comments', mergedAt: FUTURE, mergedBy: collaborator, comments: [comment(FIRST)] },
+]) {
+  test(`future PR collaboration does not upgrade historical comments: ${scenario.name}`, () => {
+    const data = activityData({ prs: [activityPr(scenario)] });
+    const before = computeBoard(data, RULES, NOW).people.find((p) => p.login === collaborator.login);
+    const after = computeBoard(data, RULES, Date.parse(FUTURE)).people.find((p) => p.login === collaborator.login);
+    const commentBonus = weeklyScore(0, 0, RULES.score.collab * RULES.score.prCommentWeight).bonus;
+    assert.equal(before.collab, 1);
+    assert.equal(before.prCommentOnly, 1);
+    assert.equal(before.firstAt, Date.parse(FIRST));
+    close(before.bonusCollab, commentBonus);
+    assert.equal(before.weekly.size, 1);
+    close([...before.weekly.values()][0], commentBonus);
+    assert.equal(after.collab, 1);
+    assert.equal(after.prCommentOnly, 0);
+    assert.equal(after.firstAt, Date.parse(FIRST));
+    close(after.bonusCollab, collabBonus);
+    assert.equal(after.weekly.size, 1);
+    close([...after.weekly.values()][0], collabBonus);
+  });
+}
+
+test('future-only PR comments are excluded from prCommentOnly', () => {
+  const data = activityData({ prs: [activityPr({ comments: [comment(FUTURE)] })] });
+  const p = computeBoard(data, RULES, NOW).people.find((x) => x.login === collaborator.login);
+  assert.equal(p.prCommentOnly, 0);
+  assert.equal(p.bonusCollab, 0);
+  assert.equal(p.weekly.size, 0);
+});
+
+test('prCommentOnly counts comment-only threads even when their weight is one', () => {
+  const rules = { ...RULES, score: { ...RULES.score, prCommentWeight: 1 } };
+  const data = activityData({
+    prs: [activityPr({ comments: [comment(FIRST), comment(LATEST)] }),
+      { ...activityPr({ reviews: [review(LATEST)], comments: [comment(FIRST)] }), number: 2 },
+      { ...activityPr({ mergedAt: LATEST, mergedBy: collaborator, comments: [comment(FIRST)] }), number: 3 }],
+    issues: [activityIssue([comment(FIRST)]), { ...activityIssue([]), number: 2, author: collaborator }],
+  });
+  const p = computeBoard(data, rules, NOW).people.find((x) => x.login === collaborator.login);
+  assert.equal(p.collab, 5);
+  assert.equal(p.prCommentOnly, 1);
+  assert.equal(p.issuesFiled, 1);
+  close(p.bonusCollab, weeklyScore(0, 0, 5 * rules.score.collab, rules).bonus);
 });
 
 for (const scenario of [

@@ -216,18 +216,24 @@ function computeBoard(data, rules, now) {
     }
     return p;
   };
-  // 同一个 PR 或 issue 只算一次，保留最早参与时间与最高权重
-  const touch = (actor, t, key, owner, weight = 1) => {
+  // 同一个 PR 或 issue 只算一次，保留最早参与时间，仅按截至 now 的动作升级权重与全额协作标记
+  const touch = (actor, t, key, owner, weight = 1, full = true) => {
     const login = human(actor);
     if (!login || login === owner || t == null) return;
     const p = get(login);
     // 每次有效协作都更新活动时间；线程去重只影响计分。
     p.activityTimes.push(t);
-    const prev = p.threads.get(key);
-    if (prev === undefined) p.threads.set(key, { t, weight });
+    let prev = p.threads.get(key);
+    if (prev === undefined) {
+      prev = { t, weight: 0, full: false };
+      p.threads.set(key, prev);
+    }
     else {
       prev.t = Math.min(prev.t, t);
+    }
+    if (t <= now) {
       prev.weight = Math.max(prev.weight, weight);
+      prev.full = prev.full || full;
     }
   };
 
@@ -266,7 +272,7 @@ function computeBoard(data, rules, now) {
         if (login && login !== owner) reviewed = true;
         touch(r.author, toTime(r.submittedAt), key, owner);
       }
-      for (const c of pr.comments.nodes) touch(c.author, toTime(c.createdAt), key, owner, rules.score.prCommentWeight);
+      for (const c of pr.comments.nodes) touch(c.author, toTime(c.createdAt), key, owner, rules.score.prCommentWeight, false);
       if (merged) {
         stats.merged++;
         if (reviewed) stats.mergedReviewed++;
@@ -308,7 +314,7 @@ function computeBoard(data, rules, now) {
       const key = `${repo.name}!${issue.number}`;
       if (owner && !rules.invalidIssueReasons.includes(issue.stateReason)) {
         const p = get(owner);
-        p.threads.set(key, { t: toTime(issue.createdAt), weight: 1 });
+        p.threads.set(key, { t: toTime(issue.createdAt), weight: 1, full: true });
         p.activityTimes.push(toTime(issue.createdAt));
         p.issuesFiled++;
       }
@@ -432,7 +438,7 @@ function computeBoard(data, rules, now) {
     const cur = prStatsAt(now);
     const score = scoreAt(now);
     const collab = threads.length;
-    const prCommentOnly = threads.filter((x) => x.weight < 1).length;
+    const prCommentOnly = threads.filter((x) => x.t <= now && !x.full).length;
     const weeksIn = (now - firstAt) / WEEK;
     // 形态只看当前魔力：通过新手考核，或魔力达到第二级门槛，即孵化；孵化后取魔力达到的最高一级
     let level = null;
