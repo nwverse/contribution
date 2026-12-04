@@ -170,6 +170,11 @@ test('a comment-only thread on another person’s PR uses the configured weight'
     assert.equal(p.collab, 1);
     assert.equal(p.prCommentOnly, 1);
     assert.equal(p.bonusPr, 0);
+    assert.equal(p.weeklyDetail.length, 1);
+    assert.equal(p.weeklyDetail[0].prCommentOnly, 1);
+    assert.equal(p.weeklyDetail[0].collabCount, 1);
+    close(p.weeklyDetail[0].rawCollab, raw);
+    close(p.weeklyDetail[0].collab, p.bonusCollab);
   }
 });
 
@@ -188,12 +193,19 @@ for (const scenario of [
     close(before.bonusCollab, commentBonus);
     assert.equal(before.weekly.size, 1);
     close([...before.weekly.values()][0], commentBonus);
+    assert.equal(before.weeklyDetail[0].prCommentOnly, 1);
+    assert.equal(before.weeklyDetail[0].collabCount, 1);
+    close(before.weeklyDetail[0].rawCollab, RULES.score.collab * RULES.score.prCommentWeight);
     assert.equal(after.collab, 1);
     assert.equal(after.prCommentOnly, 0);
     assert.equal(after.firstAt, Date.parse(FIRST));
     close(after.bonusCollab, collabBonus);
     assert.equal(after.weekly.size, 1);
     close([...after.weekly.values()][0], collabBonus);
+    assert.equal(after.weeklyDetail[0].prCommentOnly, 0);
+    assert.equal(after.weeklyDetail[0].collabCount, 1);
+    assert.equal(after.weeklyDetail[0].week, before.weeklyDetail[0].week);
+    close(after.weeklyDetail[0].rawCollab, RULES.score.collab);
   });
 }
 
@@ -203,6 +215,7 @@ test('future-only PR comments are excluded from prCommentOnly', () => {
   assert.equal(p.prCommentOnly, 0);
   assert.equal(p.bonusCollab, 0);
   assert.equal(p.weekly.size, 0);
+  assert.equal(p.weeklyDetail.length, 0);
 });
 
 test('prCommentOnly counts comment-only threads even when their weight is one', () => {
@@ -218,6 +231,9 @@ test('prCommentOnly counts comment-only threads even when their weight is one', 
   assert.equal(p.prCommentOnly, 1);
   assert.equal(p.issuesFiled, 1);
   close(p.bonusCollab, weeklyScore(0, 0, 5 * rules.score.collab, rules).bonus);
+  assert.equal(p.weeklyDetail[0].prCommentOnly, 1);
+  assert.equal(p.weeklyDetail[0].collabCount, 5);
+  close(p.weeklyDetail[0].rawCollab, 5 * rules.score.collab);
 });
 
 for (const scenario of [
@@ -277,6 +293,10 @@ for (const scenario of [
     assert.equal(currentWeek.active, scenario.currentActive || 1);
     assert.equal(person.collab, 1);
     assert.equal(person.prCommentOnly, scenario.prCommentOnly || 0);
+    assert.equal(person.weeklyDetail.length, 1);
+    assert.equal(person.weeklyDetail[0].prCommentOnly, scenario.prCommentOnly || 0);
+    assert.equal(person.weeklyDetail[0].collabCount, 1);
+    close(person.weeklyDetail[0].rawCollab, RULES.score.collab * (scenario.weight ?? 1));
     close(person.bonus, weeklyScore(0, 0, RULES.score.collab * (scenario.weight ?? 1)).bonus);
     assert.equal(person.weekly.size, 1);
     assert.equal(person.weekly.has(currentWeek.start), false);
@@ -480,4 +500,123 @@ test('direct pushes score as one PR per person and repo, credited commit by comm
 
   // Direct pushes by bots and ignored automation accounts are not counted.
   assert.equal(board([repo([push('github-actions[bot]', thisWeek), push('codex', thisWeek)])]).people.length, 0);
+});
+
+test('weeklyDetail reconciles scores and splits PRs, pushes, styles, models and collaboration by week', () => {
+  const sunday = '2026-11-01T15:59:59Z';
+  const monday = '2026-11-01T16:00:00Z';
+  const later = '2026-11-08T16:00:00Z';
+  const future = '2026-11-15T16:00:00Z';
+  const raw = (lines, commits) => 1 + RULES.score.lines * Math.log10(1 + lines) + RULES.score.commits * Math.log2(1 + commits);
+  const opus = RULES.models.find((m) => m.key === 'opus');
+  const gpt = RULES.models.find((m) => m.key === 'gpt');
+  const trae = RULES.models.find((m) => m.key === 'trae');
+  const styled = {
+    ...scorePr(1, sunday, 'Claude Opus'), additions: 50, deletions: 50,
+    commits: { totalCount: 2, nodes: [{ commit: { authors: { nodes: [{ name: 'Codex' }, { name: 'Claude Opus' }] } } }] },
+    files: { nodes: [{ path: 'existing.css', additions: 50, deletions: 50, changeType: 'MODIFIED' }] },
+  };
+  const penalty = scorePr(2, monday, 'Claude Opus');
+  penalty.createdAt = sunday; // 按合入周统计，而不是打开周。
+  penalty.commits.nodes[0].commit.authors.nodes.push({ name: 'TRAE CLI' });
+  const push = (committedAt, lines, model) => ({ author, committedAt, lines, commit: { authors: { nodes: [{ name: model }] } } });
+  const own = (number, time, stateReason = null) => ({ ...scoreIssue(number, time), stateReason });
+  const otherIssue = {
+    ...scoreIssue(10, sunday), author: activityAuthor,
+    comments: connection([comment(later, author), comment(monday, author), comment(sunday, author)]),
+  };
+  const otherPr = {
+    ...scorePr(10, future), author: activityAuthor, createdAt: sunday, mergedBy: author,
+    reviews: connection([review(monday, author)]), comments: connection([comment(later, author)]),
+  };
+  const commentOnly = (number, time) => ({
+    ...activityPr({ comments: [comment(time, author), comment(time, author), comment(later, author)] }), number,
+  });
+  const open = { ...scorePr(20, later), mergedAt: null, closedAt: null };
+  const closed = { ...scorePr(21, later), mergedAt: null, closedBy: activityAuthor };
+  const selfIssue = own(1, sunday);
+  selfIssue.comments = connection([comment(later, author)]);
+  const data = { org: 'example', members: [], repos: [
+    {
+      name: 'project', prs: [penalty, styled, scorePr(3, sunday), scorePr(4, sunday, 'Codex'), open, closed, otherPr, scorePr(5, future),
+        commentOnly(11, sunday), commentOnly(12, monday), { ...activityPr({ comments: [comment(future, author)] }), number: 13 }],
+      direct: [push(future, 1000, 'TRAE CLI'), push(monday, 100, 'Codex'), push(sunday, 999, 'Claude Opus')],
+      issues: [otherIssue, selfIssue, own(2, monday), own(3, monday), own(4, later, 'NOT_PLANNED'), own(5, later, 'DUPLICATE'), own(6, future)],
+    },
+    { name: 'another-project', prs: [], issues: [], direct: [push(sunday, 10, '')] },
+  ] };
+  const p = computeBoard(data, RULES, Date.parse(later)).people.find((p) => p.login === author.login);
+  const details = p.weeklyDetail;
+  const weeks = [Date.parse('2026-10-25T16:00:00Z'), Date.parse(monday)];
+  assert.deepEqual(Array.from(details, (d) => d.week), weeks);
+  assert.deepEqual(Array.from(details, (d) => d.week), [...p.weekly.keys()]);
+
+  const firstRaw = raw(100, 2) / 2 + 3 * raw(999, 1) + raw(10, 1);
+  const firstModel = (raw(100, 2) / 2 + raw(999, 1)) * (opus.weight - 1) + raw(999, 1) * (gpt.weight - 1);
+  const directIncrement = raw(1099, 2) - raw(999, 1);
+  const expected = [
+    {
+      rawPr: firstRaw, rawModel: firstModel, rawCollab: (2 + RULES.score.prCommentWeight) * RULES.score.collab,
+      merged: 3, lines: 2098, commits: 4, direct: 2, directLines: 1009,
+      stylePrs: 1, styleCut: raw(100, 2) / 2, collabCount: 3, prCommentOnly: 1, issuesFiled: 1,
+      models: [{ label: opus.label, count: 2 }, { label: RULES.modelNone.label, count: 2 }, { label: gpt.label, count: 1 }],
+    },
+    {
+      rawPr: raw(999, 1) + directIncrement,
+      rawModel: raw(999, 1) * (trae.weight - 1) + directIncrement * (gpt.weight - 1),
+      rawCollab: (3 + RULES.score.prCommentWeight) * RULES.score.collab,
+      merged: 1, lines: 999, commits: 1, direct: 1, directLines: 100,
+      stylePrs: 0, styleCut: 0, collabCount: 4, prCommentOnly: 1, issuesFiled: 2,
+      models: [{ label: gpt.label, count: 1 }, { label: trae.label, count: 1 }],
+    },
+  ];
+  assert.ok(details[1].rawModel < 0, '扣分工具优先于同一 PR 中的加分模型');
+  details.forEach((d, i) => {
+    const e = expected[i];
+    for (const field of ['rawPr', 'rawModel', 'rawCollab', 'styleCut']) close(d[field], e[field]);
+    for (const field of ['merged', 'lines', 'commits', 'direct', 'directLines', 'stylePrs', 'collabCount', 'prCommentOnly', 'issuesFiled']) assert.equal(d[field], e[field], field);
+    assert.ok(Number.isInteger(d.prCommentOnly));
+    assert.deepEqual(Array.from(d.models, (m) => ({ ...m })), e.models.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)));
+    const score = weeklyScore(e.rawPr, e.rawModel, e.rawCollab, RULES);
+    for (const field of ['pr', 'model', 'collab', 'bonus']) close(d[field], score[field]);
+    close(d.bonus, p.weekly.get(d.week));
+  });
+  for (const [field, total] of [['pr', 'bonusPr'], ['model', 'bonusModel'], ['collab', 'bonusCollab'], ['bonus', 'bonus']]) {
+    close(details.reduce((sum, d) => sum + d[field], 0), p[total]);
+  }
+  assert.equal(details.reduce((sum, d) => sum + d.prCommentOnly, 0), p.prCommentOnly);
+});
+
+test('weeklyDetail includes actions at now, excludes future actions within the same week and keeps zero-score weeks', () => {
+  const sunday = '2026-11-08T15:59:59Z';
+  const monday = '2026-11-08T16:00:00Z';
+  const future = '2026-11-08T16:00:01Z';
+  const prs = [scorePr(1, future, 'TRAE CLI'), scorePr(2, monday, 'Claude Opus'), scorePr(3, sunday)];
+  const issues = [scoreIssue(1, future), scoreIssue(2, monday), scoreIssue(3, sunday)];
+  for (const now of [sunday, monday]) {
+    const p = scorePerson(prs, issues, Date.parse(now));
+    assert.deepEqual(Array.from(p.weeklyDetail, (d) => d.week), [...p.weekly.keys()]);
+    assert.equal(p.weeklyDetail.length, now === sunday ? 1 : 2);
+    for (const d of p.weeklyDetail) {
+      assert.equal(d.merged, 1);
+      assert.equal(d.issuesFiled, 1);
+      assert.equal(d.collabCount, 1);
+      assert.equal(d.prCommentOnly, 0);
+      close(d.rawCollab, RULES.score.collab);
+      assert.equal(d.models.length, 1);
+      assert.equal(d.models[0].count, 1);
+      close(d.bonus, p.weekly.get(d.week));
+    }
+  }
+
+  const rules = { ...RULES, score: { ...RULES.score, collab: 0 } };
+  const p = computeBoard({ org: 'example', members: [], repos: [{ name: 'project', prs: [], issues: [scoreIssue(1, monday)] }] }, rules, Date.parse(monday)).people[0];
+  assert.equal(p.weeklyDetail.length, 1);
+  assert.equal(p.weeklyDetail[0].bonus, 0);
+  assert.equal(p.weeklyDetail[0].issuesFiled, 1);
+  assert.equal(p.weeklyDetail[0].collabCount, 1);
+  assert.equal(p.weeklyDetail[0].prCommentOnly, 0);
+  assert.equal(p.weeklyDetail[0].rawCollab, 0);
+  assert.deepEqual(Array.from(p.weeklyDetail, (d) => d.week), [...p.weekly.keys()]);
+  assert.equal(scorePerson([{ ...scorePr(1, monday), mergedAt: null, closedAt: null }], [], Date.parse(monday)).weeklyDetail.length, 0);
 });

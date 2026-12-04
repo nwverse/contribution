@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -78,6 +79,61 @@ function issue(number, login, o = {}) {
 const pages = () => ({ commit: 'a'.repeat(40), tree: 'b'.repeat(40), blobs: {} });
 const repo = (id, name, createdAt, o = {}) => ({ id, name, isArchived: false, isFork: false, createdAt, head: null, items: [], commits: [], ...o });
 
+test('serialize publishes rounded weeklyDetail and no repository, thread or inactive-member information', () => {
+  // 直接执行生产序列化函数，不运行 CLI，也不访问 GitHub。
+  const source = fs.readFileSync(path.join(root, 'scripts/upload.mjs'), 'utf8');
+  const output = source.slice(source.indexOf('const round ='), source.indexOf('// ---------- 发布 ----------'));
+  const { RULES, computeBoard, serialize } = vm.runInNewContext(
+    `${fs.readFileSync(path.join(root, 'engine.js'), 'utf8')}\n${output}\n;({ RULES, computeBoard, serialize })`,
+    { NESTED_LIMIT: 60, COMMIT_LIMIT: 100, FILES_LIMIT: 100 },
+  );
+  const time = '2026-11-03T00:00:00Z';
+  const secrets = ['private-project-sentinel', 'private-second-project-sentinel', '917263', '918273',
+    'secret-pr-title', 'secret-issue-title', 'secret-pr-body', 'secret-issue-body', 'secret-comment-body',
+    'https://private.example/pr', 'https://private.example/issue', 'https://private.example/comment', 'inactive-member-sentinel'];
+  const merged = {
+    ...pr(secrets[0], 917263, 'contributor', { createdAt: time, mergedAt: time }),
+    title: secrets[4], body: secrets[6], url: secrets[9],
+    commits: { totalCount: 1, nodes: [{ commit: { authors: { nodes: [{ name: 'TRAE CLI' }] } } }] },
+    files: { nodes: [{ path: 'existing.css', additions: 4, deletions: 4, changeType: 'MODIFIED' }] },
+  };
+  const filed = {
+    ...issue(918273, 'contributor', { createdAt: time }), title: secrets[5], body: secrets[7], url: secrets[10],
+    comments: thread([{ author: user('contributor'), createdAt: time, body: secrets[8], url: secrets[11] }]),
+  };
+  const board = computeBoard({ org: 'example', members: ['contributor', secrets[12]], repos: [
+    { name: secrets[0], prs: [merged], issues: [filed] },
+    { name: secrets[1], prs: [], issues: [], direct: [{ author: user('contributor'), committedAt: time, lines: 20, commit: { authors: { nodes: [{ name: 'Codex' }] } } }] },
+  ] }, { ...RULES, score: { ...RULES.score, collab: 1 / 3 } }, Date.parse(time));
+  const d = board.people[0].weeklyDetail[0];
+  // 新明细与模型条目只允许输出声明过的汇总字段。
+  d.repo = secrets[0];
+  d.number = 917263;
+  d.models[0].url = secrets[9];
+  const serialized = serialize(board);
+  const json = JSON.stringify(serialized);
+  const published = JSON.parse(json);
+  assert.equal(published.schema, 1);
+  assert.deepEqual(published.people.map((p) => p.login), ['contributor']);
+  assert.equal(published.summary.members - published.summary.memberContributors, 1);
+  assert.equal(published.people[0].weeklyDetail.length, 1);
+  const detail = published.people[0].weeklyDetail[0];
+  assert.deepEqual(Object.keys(detail), ['week', 'bonus', 'pr', 'model', 'collab', 'rawPr', 'rawModel', 'rawCollab',
+    'merged', 'lines', 'commits', 'direct', 'directLines', 'stylePrs', 'styleCut', 'collabCount', 'prCommentOnly', 'issuesFiled', 'models']);
+  for (const field of ['bonus', 'pr', 'model', 'collab', 'rawPr', 'rawModel', 'rawCollab', 'styleCut']) {
+    assert.notEqual(d[field], Math.round(d[field] * 100) / 100, `${field} 夹具必须能检测舍入`);
+    assert.equal(detail[field], Math.round(d[field] * 100) / 100, field);
+  }
+  for (const field of ['week', 'merged', 'lines', 'commits', 'direct', 'directLines', 'stylePrs', 'collabCount', 'prCommentOnly', 'issuesFiled']) assert.equal(detail[field], d[field], field);
+  assert.deepEqual(detail.models, Array.from(d.models, ({ label, count }) => ({ label, count })));
+  assert.equal(detail.bonus, published.people[0].weekly[0][1]);
+  for (const secret of secrets) assert.equal(json.includes(secret), false, `不得输出 ${secret}`);
+  for (const field of ['repos', 'repo', 'repositories', 'number', 'title', 'url', 'body', 'comments', 'inactiveMembers']) {
+    assert.equal(Object.hasOwn(published, field), false, field);
+    assert.equal(Object.hasOwn(detail, field), false, field);
+  }
+});
+
 // A real git repository is the oracle for commit order: `git log --since` walks exactly like the GitHub commit list.
 const LOGINS = { alice: 'alice', bob: 'bob', carol: 'carol', dave: 'dave' };
 function gitRepo(t) {
@@ -150,6 +206,11 @@ test('upload serializes PR comment-only counts without exposing private source d
   assert.equal(commenter.prCommentOnly, 1);
   assert.equal(commenter.collab, 1);
   assert.equal(commenter.bonusCollab, 0.2); // Rounded after applying the weekly curve.
+  assert.equal(commenter.weeklyDetail.length, 1);
+  assert.equal(commenter.weeklyDetail[0].prCommentOnly, 1);
+  assert.equal(commenter.weeklyDetail[0].collabCount, 1);
+  assert.equal(commenter.weeklyDetail[0].rawCollab, 0.2);
+  assert.ok(board.people.every((p) => p.weeklyDetail.every((d) => Number.isInteger(d.prCommentOnly))));
   assert.ok(board.people.every((p) => Number.isInteger(p.prCommentOnly)));
   assert.equal(board.people.find((p) => p.login === 'fixture-recent').prCommentOnly, 0);
   assert.equal(board.summary.members - board.summary.memberContributors, 1);
