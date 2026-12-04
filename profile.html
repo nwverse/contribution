@@ -112,6 +112,27 @@
   .rule-me { position: absolute; z-index: 1; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 2.5px var(--yolk-deep), 0 0 0 2px var(--surface); }
 
   /* 魔力构成 */
+  .comp-head { align-items: center; }
+  .comp-head .t { font: inherit; }
+  .comp-head .seg button > span { color: inherit; font: inherit; }
+  .wk-pick { display: flex; align-items: center; gap: var(--s-1); margin-bottom: var(--s-3); }
+  .wk-pick .btn { flex: none; }
+  .wk-sel {
+    flex: 1; width: 0; min-width: 0; height: 32px; padding-inline: var(--s-2);
+    border: 1px solid var(--line-strong); border-radius: var(--r-md);
+    background: var(--surface-2); color: var(--ink); font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums; text-overflow: ellipsis;
+  }
+  .wk-summary { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-3); }
+  .wk-date, .wk-score { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-2); }
+  .wk-summary .wk-score { align-items: baseline; }
+  .wk-date, .wk-rank, .wk-change { color: var(--ink-2); font-size: var(--fs-xs); }
+  .wk-change { display: inline-flex; align-items: center; gap: var(--s-1); }
+  .wk-score .big { font-family: var(--font-display); font-size: var(--fs-3xl); font-weight: 700; line-height: 1; }
+  .comp-total { margin-bottom: var(--s-2); color: var(--ink-2); font-size: var(--fs-xs); text-align: right; }
+  .comp-empty { padding: var(--s-3); border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: var(--fs-sm); line-height: 1.55; }
+  .comp-empty .row-wrap { margin-top: var(--s-2); }
+  .comp-empty .btn { max-width: 100%; height: auto; min-height: var(--btn-h); padding-block: var(--s-1); white-space: normal; line-height: 1.35; }
   .comp3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
   .comp3 > div { padding: 10px 12px 11px; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-soft); min-width: 0; }
   .comp3 .key { font-weight: 600; }
@@ -119,10 +140,23 @@
   .comp3 .cv.neg { color: var(--rust); }
   .comp3 .cd { margin-top: 4px; font-size: var(--fs-2xs); color: var(--ink-3); line-height: 1.55; }
   .comp3 .cd b { color: var(--ink-2); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .comp3-week > div { display: grid; grid-template-rows: auto auto 1fr auto; align-content: start; }
+  .comp3-week .cv { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s-2); }
+  .comp3-week .share { color: var(--ink-2); font-size: var(--fs-2xs); font-weight: 550; }
+  .comp3-week .cd { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+  .comp3-week .fold { margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); }
+  .comp3-week .meter { margin-top: var(--s-1); background: var(--bg-sunken); }
+  .comp3-week .meter > i { background: var(--k); }
 
   /* 每周魔力 / 累计 */
   .wk-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 18px; margin-bottom: 8px; }
   .wk-host { position: relative; min-height: 172px; }
+  /* 往周与选中周保留原色，用高对比边缘勾出柱形。 */
+  .wk-host, .wk-legend { --wk-past-edge: color-mix(in srgb, var(--viz-dim) 40%, var(--leaf-ink)); }
+  .wk-host .col[fill="var(--viz-dim)"] { stroke: var(--wk-past-edge); }
+  .wk-host .col[fill="var(--yolk-deep)"] { stroke: var(--yolk-ink); }
+  .wk-legend .past::before { box-shadow: inset 0 0 0 1px var(--wk-past-edge); }
+  .wk-legend .selected::before { box-shadow: inset 0 0 0 1px var(--yolk-ink); }
   .cum .ar { fill: var(--leaf-wash); }
   .cum .ln { fill: none; stroke: var(--leaf); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .cum .pj { fill: none; stroke: var(--leaf); stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; opacity: .7; }
@@ -231,6 +265,10 @@
     .comp3 > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; }
     .comp3 .cv { margin-top: 0; grid-row: 1; grid-column: 2; }
     .comp3 .cd { grid-column: 1 / -1; }
+    .comp3-week > div { grid-template-rows: auto; }
+    .comp3-week .cv { justify-content: flex-end; }
+    .wk-pick .btn-icon { --btn-h: 32px; }
+    .wk-legend { gap: var(--s-1) var(--s-3); }
     .mdl { grid-template-columns: minmax(0, 1fr) 46px 64px 34px; }
     .pf-keys { display: none; }
     .pf-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -279,7 +317,7 @@
   const PEOPLE = NW.people; // 已按名次排序
   const DEFAULT = PEOPLE.length ? PEOPLE[0].login : ''; // 「没有找到」时给一个能看的档案（总榜第一名）
   const $ = (s, r = document) => r.querySelector(s);
-  const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+  const typing = (t) => t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
 
   K.appHeader(document.getElementById('appbar'), { active: 'c3' });
 
@@ -299,16 +337,18 @@
     if (m === undefined) return '上周还没有魔力';
     return `上周 #${p.prank}`;
   };
-  const modelW = new Map(NW.summary.models.map((m) => [m.label, m.weight]));
-  const AI_NONE = '无 AI 标注';
+  const modelW = new Map(R.models.map((m) => [m.label, m.weight]));
+  const AI_NONE = R.modelNone.label;
   // kit 图标里没有「链接」，这里补一个同风格的 Lucide link
   const LINK_IC = '<svg class="ic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
   const snaps = [];
   const snap = (i) => snaps[i] || (snaps[i] = NW.weekSnapshot(i));
   const avg4 = (p, i) => { let s = 0; for (let k = i - 3; k <= i; k++) s += k >= 0 ? p.wk.get(W[k]) || 0 : 0; return s / 4; };
   const firstIdx = (p) => Math.max(0, p.started.findIndex(Boolean));
+  const weekBonus = (p, i) => p.wk.get(W[i]) || 0;
+  const weekMag = (v) => `${v > 0 ? '+' : ''}${mag(v)}`;
   const hatchIdx = (p) => p.levels.findIndex((l) => l !== null);
-  const weekName = (i) => (i === LAST ? '本周' : i === LAST - 1 ? '上周' : `${fmt.week(W[i])} 这一周`);
+  const weekName = K.week.name;
 
   // ───────── 背景排行榜 ─────────
   const rowsEl = document.getElementById('rows');
@@ -399,6 +439,7 @@
   const d = K.drawer({ label: '贡献者档案', width: 600, onClose });
   d.el.classList.add('pf');
   let cur = null, trigger = null, charts = [], view = 'week', lastMag = null;
+  let compMode = 'week', compWeek = LAST;
   d.el.innerHTML = `<div class="drawer-head" id="pfHead">
       <span class="pf-where"><span class="eyebrow">档案</span><span class="pf-pos" id="pfPos"></span></span>
       <div class="pf-find">
@@ -430,8 +471,8 @@
   d.onKey = (e) => {
     if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return false;
     if (e.key === '/') { e.preventDefault(); $('#pfQ', d.el).focus(); return true; }
-    // 焦点在图表或分段控件上时，←/→ 留给它们自己
-    if (e.target.closest && e.target.closest('.chart, .seg, [role="radiogroup"]')) return false;
+    // 焦点在图表、切周或分段控件上时，←/→ 留给它们自己
+    if (e.target.closest && e.target.closest('.chart, .seg, .wk-pick, [role="radiogroup"]')) return false;
     if (e.key === 'ArrowLeft') { step(-1); return true; }
     if (e.key === 'ArrowRight') { step(1); return true; }
     return false;
@@ -457,7 +498,7 @@
   // 本页接管「打开档案」：⌘K、人名、人物卡都在抽屉里换人
   K.setPersonHandler((login) => show(login, { open: true }));
 
-  function show(login, { open = false, keepScroll = false } = {}) {
+  function show(login, { open = false, keepScroll = false, fromURL = false } = {}) {
     const p = NW.byLogin.get(login) || [...NW.byLogin.values()].find((x) => x.login.toLowerCase() === String(login).toLowerCase());
     const prevTop = body.scrollTop;
     charts.forEach((c) => c && c.destroy && c.destroy());
@@ -466,6 +507,11 @@
     if (!p) { renderMissing(login); }
     else {
       const same = cur === p;
+      if (fromURL || !same || !d.isOpen()) {
+        compMode = 'week';
+        compWeek = cur && !same && !fromURL ? LAST : Math.max(firstIdx(p), K.week.fromURL());
+        K.week.toURL(compWeek);
+      }
       cur = p;
       render(p, same ? null : lastMag);
       lastMag = p.bonus;
@@ -497,10 +543,11 @@
     const k = PEOPLE.indexOf(p);
     $('#pfPos', d.el).textContent = `第 ${k + 1} / ${PEOPLE.length} 位`;
     const f = K.formOf(p);
-    body.innerHTML = `<div class="pf-swap">${heroHTML(p, f)}${meSecHTML(p)}${evoHTML(p)}${vitHTML(p)}${weeklyHTML(p)}${compHTML(p)}${rateHTML(p)}${modelHTML(p)}${newbieHTML(p, f)}${dormHTML(p)}</div>`;
+    body.innerHTML = `<div class="pf-swap">${heroHTML(p, f)}${meSecHTML(p)}${evoHTML(p)}${vitHTML(p)}${weeklyHTML()}${compHTML()}${rateHTML(p)}${modelHTML(p)}${newbieHTML(p, f)}${dormHTML(p)}</div>`;
     // 魔力数字从上一个人的值滚到这个人
     K.countUp(body.querySelector('#pfMag'), p.bonus, { from: fromMag ?? 0, format: mag, dur: fromMag === null ? 0 : 700 });
-    mountWeekly(p);
+    const syncWeekly = mountWeekly(p, (i) => selectWeek(i));
+    const selectWeek = mountComp(p, syncWeekly);
     // 底栏
     const prev = PEOPLE[k - 1], next = PEOPLE[k + 1];
     const stepBtn = (q, dir) => q
@@ -583,25 +630,141 @@
     </section>`;
   }
 
-  function compHTML(p) {
-    const parts = K.compParts(p);
+  function compHTML() {
+    return `<section class="drawer-sec" aria-label="魔力构成">
+      <div class="drawer-sec-h comp-head"><h3 class="t">${icon('layers', 15)}魔力构成</h3><div id="compSeg" aria-label="魔力构成视图"></div></div>
+      <div class="wk-pick" role="group" aria-label="切换魔力构成周">
+        <button type="button" class="btn btn-sm btn-icon" data-week-step="-1" aria-label="上一周" title="上一周">${icon('chevron-left', 15)}</button>
+        <select class="wk-sel" aria-label="选择周"></select>
+        <button type="button" class="btn btn-sm btn-icon" data-week-step="1" aria-label="下一周" title="下一周">${icon('chevron-right', 15)}</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-comp-week="${LAST}" hidden>回本周</button>
+      </div>
+      <div id="compPanel"></div>
+      <div class="sr-only" id="compLive" role="status"></div>
+    </section>`;
+  }
+
+  function mountComp(p, syncWeekly) {
+    const fi = firstIdx(p);
+    const picker = $('.wk-pick', body), select = $('.wk-sel', picker);
+    const prev = $('[data-week-step="-1"]', picker), next = $('[data-week-step="1"]', picker);
+    const today = $('[data-comp-week]', picker);
+    const panel = $('#compPanel', body), live = $('#compLive', body);
+    const seg = K.segmented($('#compSeg', body), [{ value: 'week', label: '单周' }, { value: 'cum', label: '累计' }], (mode) => set(mode), { size: 'sm', value: compMode });
+    const options = [];
+    let latestActive = -1;
+    for (let i = LAST; i >= fi; i--) {
+      const v = weekBonus(p, i);
+      if (v > 0 && latestActive === -1) latestActive = i;
+      options.push(`<option value="${i}">${weekName(i)} · ${K.week.range(i)}（${weekMag(v)}）</option>`);
+    }
+    select.innerHTML = options.join('');
+    function draw() {
+      picker.hidden = compMode !== 'week';
+      select.value = compWeek;
+      prev.disabled = compWeek <= fi;
+      next.disabled = compWeek >= LAST;
+      today.hidden = compWeek === LAST;
+      panel.innerHTML = compMode === 'week' ? weekCompHTML(p, compWeek, fi, latestActive) : cumulativeCompHTML(p);
+    }
+    function set(mode, i = compWeek) {
+      if (i < fi || i > LAST || (mode === compMode && i === compWeek)) return;
+      const active = document.activeElement;
+      const fromPanel = panel.contains(active);
+      compWeek = i;
+      compMode = mode;
+      if (seg.value !== mode) seg.set(mode, { silent: true });
+      K.week.toURL(compWeek);
+      draw();
+      syncWeekly();
+      live.textContent = mode === 'week' ? `${weekName(i)}，${K.week.range(i)}，魔力 ${weekMag(weekBonus(p, i))}` : `累计魔力 ${mag(p.bonus)}`;
+      if (mode === 'cum' && fromPanel) $('[data-value="cum"]', seg.el).focus({ preventScroll: true });
+      if (mode === 'week' && (fromPanel || (picker.contains(active) && (active.disabled || active.hidden)))) select.focus({ preventScroll: true });
+    }
+    const selectWeek = (i) => set('week', i);
+    select.addEventListener('change', () => selectWeek(+select.value));
+    prev.addEventListener('click', () => selectWeek(compWeek - 1));
+    next.addEventListener('click', () => selectWeek(compWeek + 1));
+    today.addEventListener('click', () => selectWeek(LAST));
+    panel.addEventListener('click', (e) => {
+      const jump = e.target.closest('[data-comp-week]');
+      if (jump) selectWeek(+jump.dataset.compWeek);
+      if (e.target.closest('[data-comp-total]')) set('cum');
+    });
+    draw();
+    return selectWeek;
+  }
+
+  function weekCompHTML(p, i, fi, latestActive) {
+    const v = weekBonus(p, i), d = p.wkDetail.get(W[i]);
+    const top = v > 0 ? snap(i).top : [];
+    const rank = top.findIndex((x) => x.p === p) + 1;
+    const summary = `<div class="wk-summary">
+      <div class="wk-date">${K.week.status(i)}<span>${K.week.range(i)}</span></div>
+      <div class="wk-score"><strong class="big fig">${weekMag(v)}</strong>
+        ${i > fi ? `<span class="wk-change">较${K.week.prevName(i)} ${K.change(v, weekBonus(p, i - 1), { f: mag })}</span>` : ''}
+        ${rank ? `<span class="wk-rank num">当周第 <b>${rank} / ${top.length}</b> 名</span>` : ''}
+      </div>
+    </div>`;
+    const hasActivity = d && (d.merged > 0 || d.direct > 0 || d.collabCount > 0);
+    if (v <= 0.005 && !hasActivity) return summary + `<div class="comp-empty">
+      <p><strong>这一周没有拿到魔力</strong>（无合入 PR、直接推送或有效协作）</p>
+      <div class="row-wrap">
+        ${latestActive >= 0 ? `<button type="button" class="btn btn-sm" data-comp-week="${latestActive}">跳到最近活跃周（${weekName(latestActive)} · ${weekMag(weekBonus(p, latestActive))}）</button>` : ''}
+        <button type="button" class="btn btn-sm btn-ghost" data-comp-total>查看全部累计</button>
+      </div>
+    </div>`;
+    if (!d) return summary + '<p class="comp-empty">当前数据快照暂不含单周成分明细，下次数据更新后自动展示；可切换「累计」查看总构成。</p>';
+    return summary + weekCompParts(d, v);
+  }
+
+  const rawScore = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format;
+  function weekCompParts(d, total) {
+    const parts = K.compParts({ bonusPr: d.pr, bonusModel: d.model, bonusCollab: d.collab });
+    const caps = R.weeklyScoreCaps;
+    const comments = d.prCommentOnly ?? 0;
+    const models = d.models.map(({ label, count }) => {
+      const weight = modelW.get(label);
+      return `<li>${esc(label)}${weight === undefined ? '' : ` (×${weight})`} × <b>${fmt.int(count)}</b></li>`;
+    }).join('');
+    const activity = {
+      pr: `合入 <b>${fmt.int(d.merged)}</b> 个 PR · 改动 <b>${fmt.int(d.lines)}</b> 行 · <b>${fmt.int(d.commits)}</b> 个 commit${d.direct ? ` · 直接推送 <b>${fmt.int(d.direct)}</b> 个 commit（${fmt.int(d.directLines)} 行）` : ''}${d.stylePrs ? ` · 其中 <b>${fmt.int(d.stylePrs)}</b> 个 PR 触发样式减分 <b>−${rawScore(d.styleCut)}</b> 原始分` : ''}`,
+      model: models ? `<ul aria-label="当周模型分布">${models}</ul>` : '当周没有模型记录',
+      collab: `共 <b>${fmt.int(d.collabCount)}</b> 次有效协作 · 全额协作 <b>${fmt.int(d.collabCount - comments)}</b> 次，其中自提有效 issue <b>${fmt.int(d.issuesFiled)}</b> 个${comments > 0 ? ` · 单纯他人 PR 评论 <b>${fmt.int(comments)}</b> 次 ×${R.score.prCommentWeight}` : ''}`,
+    };
+    const card = (part) => {
+      const key = part.key, v = d[key], cap = caps[key];
+      const share = total > 0 ? `${v < 0 ? '−' : ''}${fmt.pct(Math.abs(v) / total, 1)}` : '—';
+      const score = key === 'model' ? `${v < 0 ? '−' : '+'}${mag(Math.abs(v))}` : mag(v);
+      const raw = key === 'pr' ? d.rawPr + d.rawModel : d.rawCollab;
+      const capped = key === 'pr' ? d.pr + d.model : v;
+      const fold = key === 'model'
+        ? `原始加减 <b>${fmt.signed(d.rawModel, rawScore)}</b> → 随 PR 同系数折算`
+        : `${key === 'pr' ? 'PR + 模型原始分' : '原始分'} <b>${rawScore(raw)}</b> → 递减后 <b>${rawScore(capped)}</b> / 上限 <b>${cap}</b>
+          <div class="meter sm" aria-hidden="true"><i style="width:${fmt.pct(K.clamp(capped / cap, 0, 1), 1)}"></i></div>`;
+      return `<div style="--k:${part.color}"><span class="key">${part.label}</span>
+        <div class="cv${v < 0 ? ' neg' : ''}">${score}<span class="share">占比 ${share}</span></div>
+        <div class="cd">${activity[key]}</div><div class="cd fold">${fold}</div></div>`;
+    };
+    return K.stackedBar(parts, { h: 10, label: '单周魔力构成', total }) + `<div class="comp3 comp3-week">${parts.map(card).join('')}</div>`;
+  }
+
+  function cumulativeCompHTML(p) {
     const ai = p.modelMix.filter((m) => m.label !== AI_NONE).reduce((s, m) => s + m.count, 0);
     const neg = p.bonusModel < 0;
-    const cut = p.modelMix.filter((m) => (modelW.get(m.label) ?? 1) < 1).map((m) => m.label);
+    const cut = p.modelMix.filter((m) => modelW.get(m.label) < R.modelNone.weight).map((m) => m.label);
     const empty = p.bonus <= 0.005;
-    return `<section class="drawer-sec" aria-label="魔力构成">
-      <div class="drawer-sec-h"><span class="t">${icon('layers', 15)}魔力构成</span><span>合计 ${mag(p.bonus)}</span></div>
+    return `<p class="comp-total">合计 ${mag(p.bonus)}</p>
       ${K.comp(p, { h: 10 })}
       ${empty ? '' : `<div class="comp3">
         <div><span class="key" style="--k:var(--series-pr)">PR 分</span><div class="cv">${mag(neg ? p.bonusPr + p.bonusModel : p.bonusPr)}</div><div class="cd">合入 <b>${fmt.int(p.merged)}</b> 个 PR · 改动 <b>${fmt.int(p.lines)}</b> 行 · <b>${fmt.int(p.commits)}</b> 个 commit${p.directCommits ? ` · 直接推送 <b>${fmt.int(p.directCommits)}</b> 个 commit` : ''}</div></div>
         <div><span class="key" style="--k:var(--series-model)">模型加成</span><div class="cv ${neg ? 'neg' : ''}">${neg ? '−' : '+'}${mag(Math.abs(p.bonusModel))}</div><div class="cd">${ai ? `<b>${fmt.int(ai)}</b> 个 PR 有 AI 署名${neg ? `；${esc(cut.join('、'))} 系数低于 1，扣分已从 PR 分里减掉` : '，按模型系数加分'}` : '没有带 AI 署名的 PR'}${p.directCommits ? '；直接推送的 commit 按各自署名计' : ''}</div></div>
         <div><span class="key" style="--k:var(--series-collab)">协作</span><div class="cv">${mag(p.bonusCollab)}</div><div class="cd">参与他人 PR / issue 与自提有效 issue 共 <b>${fmt.int(p.collab)}</b> 次${p.issuesFiled ? `，其中自提 issue <b>${fmt.int(p.issuesFiled)}</b> 个` : ''}</div></div>
       </div>`}
-      <p class="pf-note">${empty ? '还没有魔力：合入第一个 PR 或参与一次协作后就会出现。' : `每个合入 PR 的原始分为 1 + ${R.score.lines}·log₁₀(1+改动行) + ${R.score.commits}·log₂(1+commit 数)，再乘模型系数；每周 PR 原始分按 ${R.weeklyScoreCaps.pr}P/(${R.weeklyScoreCaps.pr}+P) 递减，协作按 ${R.weeklyScoreCaps.collab}C/(${R.weeklyScoreCaps.collab}+C) 递减（P 为当周含模型系数的 PR 原始总分，C 为当周协作权重之和 × ${R.score.collab}；单纯在他人 PR 下评论按 ×${R.score.prCommentWeight} 折算）。两项分别计分，贡献越多单次增量越小。`}</p>
-    </section>`;
+      <p class="pf-note">${empty ? '还没有魔力：合入第一个 PR 或参与一次协作后就会出现。' : `每个合入 PR 的原始分为 1 + ${R.score.lines}·log₁₀(1+改动行) + ${R.score.commits}·log₂(1+commit 数)，再乘模型系数；每周 PR 原始分按 ${R.weeklyScoreCaps.pr}P/(${R.weeklyScoreCaps.pr}+P) 递减，协作按 ${R.weeklyScoreCaps.collab}C/(${R.weeklyScoreCaps.collab}+C) 递减（P 为当周含模型系数的 PR 原始总分，C 为当周协作权重之和 × ${R.score.collab}；单纯在他人 PR 下评论按 ×${R.score.prCommentWeight} 折算）。两项分别计分，贡献越多单次增量越小。`}</p>`;
   }
 
-  function weeklyHTML(p) {
+  function weeklyHTML() {
     return `<section class="drawer-sec" aria-label="每周魔力">
       <div class="drawer-sec-h"><span class="t">${icon('activity', 15)}每周魔力</span><div id="wkSeg" aria-label="图表视图"></div></div>
       <div class="wk-legend" id="wkLegend"></div>
@@ -619,15 +782,16 @@
     return { idx, pad: fi - from, fi };
   }
 
-  function mountWeekly(p) {
+  function mountWeekly(p, selectWeek) {
     const host = body.querySelector('#wkHost');
     if (p.bonus <= 0.005) body.querySelector('#wkSeg').hidden = true;
-    const seg = K.segmented(body.querySelector('#wkSeg'), [{ value: 'week', label: '每周' }, { value: 'cum', label: '累计' }], (v) => { view = v; draw(true); }, { size: 'sm', value: view });
+    K.segmented(body.querySelector('#wkSeg'), [{ value: 'week', label: '每周' }, { value: 'cum', label: '累计' }], (v) => { view = v; draw(true); }, { size: 'sm', value: view });
     const { idx, pad, fi } = chartIdx(p);
     const legend = body.querySelector('#wkLegend'), note = body.querySelector('#wkNote');
-    let chart = null;
+    let chart = null, selection = null;
     function draw(anim) {
       if (chart) chart.destroy();
+      selection = null;
       const el = document.createElement('div');
       host.replaceChildren(el);
       if (p.bonus <= 0.005) {
@@ -641,8 +805,7 @@
       host.style.minHeight = '';
       if (anim) { host.classList.remove('pf-swap'); void host.offsetWidth; host.classList.add('pf-swap'); }
       if (view === 'week') {
-        legend.innerHTML = `<span class="key" style="--k:var(--leaf)">本周（进行中）</span><span class="key" style="--k:var(--viz-dim)">往周</span>${pad > 0 ? '' : '<span class="key line" style="--k:var(--viz-avg)">近 4 周均值</span>'}`;
-        const data = idx.map((i) => ({ label: `${fmt.week(W[i])}${i === LAST ? ' · 进行中' : ''}`, v: p.wk.get(W[i]) || 0, t: W[i], i }));
+        const data = idx.map((i) => ({ label: `${fmt.week(W[i])}${i === LAST ? ' · 进行中' : ''}`, v: weekBonus(p, i), t: W[i], i }));
         let best = -1;
         data.forEach((x, k) => { if (x.v > 0 && (best < 0 || x.v > data[best].v)) best = k; });
         const ann = [];
@@ -654,17 +817,29 @@
           if (longest[0] >= 0 && len >= 3) ann.push({ type: 'bracket', from: longest[0], to: longest[1], text: `连续 ${len} 周没有魔力` });
         }
         if (best >= 0 && best !== data.length - 1 && data.length - pad >= 3) ann.push({ type: 'note', at: best, side: best > data.length / 2 ? 'left' : 'right', dx: 10, dy: 18, text: `最高一周 ${mag(data[best].v)}` });
+        selection = () => {
+          const selected = compMode === 'week' && compWeek !== LAST;
+          const hi = selected ? idx.indexOf(compWeek) : data.length - 1;
+          const color = (i) => i === LAST ? 'var(--leaf)' : selected && i === compWeek ? 'var(--yolk-deep)' : 'var(--viz-dim)';
+          legend.innerHTML = `<span class="key" style="--k:var(--leaf)">本周（进行中）</span><span class="key past" style="--k:var(--viz-dim)">往周</span>${selected ? '<span class="key selected" style="--k:var(--yolk-deep)">已选周</span>' : ''}${pad > 0 ? '' : '<span class="key line" style="--k:var(--viz-avg)">近 4 周均值</span>'}`;
+          return {
+            data: data.map((x) => ({ ...x, color: x.i >= fi ? color(x.i) : undefined })),
+            hi,
+            // 零值标签与「连续 N 周没有魔力」的括号共用位置。
+            valueLabel: data[hi].v > 0 || !ann.some((a) => a.type === 'bracket' && a.from <= hi && hi <= a.to),
+          };
+        };
         chart = K.columns(el, {
-          data, hi: data.length - 1, avg: pad > 0 ? null : idx.map((i) => avg4(p, i)), unit: '魔力', height: 172,
-          // 本周是 0 且落在「连续 N 周没有魔力」的括号里时，「0.0」会压在括号上，括号已经说明了
-          valueLabel: data[data.length - 1].v > 0 || !ann.some((a) => a.type === 'bracket' && a.to === data.length - 1), ariaLabel: `${p.login} 每周魔力，柱为当周，线为近 4 周均值`,
+          ...selection(), avg: pad > 0 ? null : idx.map((i) => avg4(p, i)), unit: '魔力', height: 172,
+          ariaLabel: `${p.login} 每周魔力${pad > 0 ? '' : '，线为近 4 周均值'}，按 Enter 查看选中周的魔力构成`,
           annotations: ann,
-          tip: (x, k) => {
+          onSelect: (k) => { if (idx[k] >= fi) selectWeek(idx[k]); },
+          tip: (x) => {
             const i = x.i;
             if (i < fi) return `<div class="t-h">${esc(x.label)}</div><div class="t-l">还没开始贡献</div>`;
             const s = snap(i), r = s.top.findIndex((y) => y.p === p);
             return `<div class="t-h">${esc(x.label)}</div>`
-              + `<div class="t-row"><span class="t-key box" style="--k:${k === data.length - 1 ? 'var(--leaf)' : 'var(--viz-dim)'}"></span><span class="t-v">${mag(x.v)}</span><span class="t-l">当周魔力${r >= 0 ? ` · 第 ${r + 1} / ${s.top.length} 名` : ''}</span></div>`
+              + `<div class="t-row"><span class="t-key box" style="--k:${x.color}"></span><span class="t-v">${mag(x.v)}</span><span class="t-l">当周魔力${r >= 0 ? ` · 第 ${r + 1} / ${s.top.length} 名` : ''}</span></div>`
               + (pad > 0 ? '' : `<div class="t-row"><span class="t-key" style="--k:var(--viz-avg)"></span><span class="t-v">${mag(avg4(p, i))}</span><span class="t-l">近 4 周均值</span></div>`)
               + `<div class="t-row"><span class="t-key" style="--k:transparent"></span><span class="t-v">${mag(p.cum[i])}</span><span class="t-l">周末累计</span></div>`;
           },
@@ -677,8 +852,10 @@
       charts = [chart];
     }
     draw(false);
-    charts = [chart];
-    return seg;
+    return () => {
+      K.tip.hide();
+      if (selection) chart.update(selection());
+    };
   }
 
   // 累计魔力曲线：形态门槛虚线 + 进化点 + 按近 4 周均速的预测虚线
@@ -890,16 +1067,17 @@
     const ai = mix.filter((m) => m.label !== AI_NONE).reduce((s, m) => s + m.count, 0);
     const pushNote = p.directCommits ? '直接推送的 commit 按各自的署名乘系数。' : '';
     const mx = Math.max(1, ...mix.map((m) => m.count));
+    const neutral = R.modelNone.weight;
     const rows = mix.map((m) => {
-      const w = modelW.get(m.label) ?? 1;
+      const w = modelW.get(m.label) ?? neutral;
       const none = m.label === AI_NONE;
-      const c = none ? 'var(--viz-dim)' : w < 1 ? 'var(--rust)' : 'var(--series-model)';
-      return `<span class="ml ${none ? 'none' : ''}" title="${esc(m.label)}">${esc(m.label)}</span><span class="co ${w > 1 ? 'up' : w < 1 ? 'dn' : ''}">×${w}</span>`
+      const c = none ? 'var(--viz-dim)' : w < neutral ? 'var(--rust)' : 'var(--series-model)';
+      return `<span class="ml ${none ? 'none' : ''}" title="${esc(m.label)}">${esc(m.label)}</span><span class="co ${w > neutral ? 'up' : w < neutral ? 'dn' : ''}">×${w}</span>`
         + `<span class="br" data-tip="${esc(`${m.label}：${m.count} 个 PR，占 ${fmt.pct(m.count / total)}`)}"><i style="--c:${c};width:${(m.count / mx * 100).toFixed(1)}%"></i></span><span class="ct">${fmt.int(m.count)}</span>`;
     }).join('');
     return `<section class="drawer-sec" aria-label="模型使用">
       <div class="drawer-sec-h"><span class="t">${icon('sparkles', 15)}模型使用</span><span>${total ? `${fmt.int(total)} 个合入 PR · AI 署名 ${fmt.pct(ai / total)}` : ''}</span></div>
-      ${total ? `<div class="mdl">${rows}</div><p class="pf-note">${ai ? `按 PR 里的 AI 署名识别模型，每个 PR 的得分乘以对应系数（×1 不加不减）。${pushNote}这些系数带来的加减合计 <b>${p.bonusModel < 0 ? '−' : '+'}${mag(Math.abs(p.bonusModel))}</b>，已算进魔力。` : `合入的 PR 都没有 AI 署名，系数都是 ×1，不加不减。${pushNote}`}</p>`
+      ${total ? `<div class="mdl">${rows}</div><p class="pf-note">${ai ? `按 PR 里的 AI 署名识别模型，每个 PR 的得分乘以对应系数（×${neutral} 不加不减）。${pushNote}这些系数带来的加减合计 <b>${p.bonusModel < 0 ? '−' : '+'}${mag(Math.abs(p.bonusModel))}</b>，已算进魔力。` : `合入的 PR 都没有 AI 署名，系数都是 ×${neutral}，不加不减。${pushNote}`}</p>`
         : '<p class="pf-note" style="margin-top:0">还没有合入的 PR，暂无模型数据。</p>'}
     </section>`;
   }
@@ -1027,10 +1205,11 @@
     if (!cur) return;
     const u = new URL(`profile.html#u=${encodeURIComponent(cur.login)}`, location.href);
     const t = NWK.theme.source === 'param' ? NWK.theme.get() : null;
-    u.search = t ? `?theme=${t}` : '';
+    if (t) u.searchParams.set('theme', t);
+    if (compMode === 'week' && compWeek !== LAST) u.searchParams.set('week', K.week.short(compWeek));
     let ok = false;
     try { await navigator.clipboard.writeText(u.href); ok = true; } catch (e) { ok = false; }
-    K.toast(ok ? `已复制 ${esc(cur.login)} 的档案链接` : `复制失败，地址是 ${esc(u.pathname.split('/').pop())}#u=${esc(cur.login)}`, { icon: ok ? 'check' : 'info' });
+    K.toast(ok ? `已复制 ${esc(cur.login)} 的档案链接` : `复制失败，地址是 ${esc(u.pathname.split('/').pop() + u.search + u.hash)}`, { icon: ok ? 'check' : 'info' });
   }
   $('#pfShare', d.el).addEventListener('click', share);
 
@@ -1063,11 +1242,11 @@
 
   // ───────── 地址 #u=login ─────────
   const fromHash = () => { const m = location.hash.match(/(?:^#|&)u=([^&]+)/); return m ? decodeURIComponent(m[1]) : null; };
-  addEventListener('hashchange', () => { const l = fromHash(); if (l) show(l, { open: true }); else if (d.isOpen()) d.close(); });
+  addEventListener('hashchange', () => { const l = fromHash(); if (l) show(l, { open: true, fromURL: true }); else if (d.isOpen()) d.close(); });
   let booted = false;
   K.ready(() => {
     const h = fromHash();
-    if (h) show(h, { open: true });
+    if (h) show(h, { open: true, fromURL: true });
     else if (K.me.person) show(K.me.person.login, { open: true });
     else renderPfMe();
     booted = true;

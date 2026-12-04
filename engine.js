@@ -211,7 +211,7 @@ function computeBoard(data, rules, now) {
   const get = (login) => {
     let p = people.get(login);
     if (!p) {
-      p = { login, member: members.has(login), prs: [], direct: [], threads: new Map(), activityTimes: [], issuesFiled: 0 };
+      p = { login, member: members.has(login), prs: [], direct: [], threads: new Map(), activityTimes: [], issuesFiled: 0, issueTimes: [] };
       people.set(login, p);
     }
     return p;
@@ -252,6 +252,8 @@ function computeBoard(data, rules, now) {
       const lines = pr.additions + pr.deletions;
       const commits = pr.commits?.totalCount ?? 1;
       const model = detectModel(pr, rules);
+      const baseRaw = prRawScore(lines, commits, rules);
+      const raw = baseRaw * styleFactor(pr, rules);
       if (owner) {
         get(owner).prs.push({
           created: toTime(pr.createdAt),
@@ -263,7 +265,8 @@ function computeBoard(data, rules, now) {
           commits,
           model,
           // 样式系数乘在原始分上，模型加减随之按比例缩放
-          raw: prRawScore(lines, commits, rules) * styleFactor(pr, rules),
+          raw,
+          styleCut: Math.max(0, baseRaw - raw),
         });
       }
       let reviewed = false;
@@ -303,7 +306,7 @@ function computeBoard(data, rules, now) {
       list.sort((a, b) => a.t - b.t).forEach((c, k) => {
         lines += c.lines;
         const raw = prRawScore(lines, k + 1, rules);
-        p.direct.push({ t: c.t, model: c.model, raw: raw - prev });
+        p.direct.push({ t: c.t, lines: c.lines, model: c.model, raw: raw - prev });
         p.activityTimes.push(c.t);
         prev = raw;
       });
@@ -317,6 +320,7 @@ function computeBoard(data, rules, now) {
         p.threads.set(key, { t: toTime(issue.createdAt), weight: 1, full: true });
         p.activityTimes.push(toTime(issue.createdAt));
         p.issuesFiled++;
+        p.issueTimes.push(toTime(issue.createdAt));
       }
       for (const c of issue.comments.nodes) touch(c.author, toTime(c.createdAt), key, owner);
     }
@@ -357,13 +361,14 @@ function computeBoard(data, rules, now) {
         s.model += a.model;
         s.collab += a.collab;
       }
-      const total = { pr: 0, model: 0, collab: 0, bonus: 0, weekly: new Map() };
+      const total = { pr: 0, model: 0, collab: 0, bonus: 0, weekly: new Map(), weeklyDetail: new Map() };
       for (const [w, s] of weeks) {
         const score = weeklyScore(s.pr, s.model, s.collab, rules);
         total.pr += score.pr;
         total.model += score.model;
         total.collab += score.collab;
         total.weekly.set(w, score.bonus);
+        total.weeklyDetail.set(w, { week: w, rawPr: s.pr, rawModel: s.model, rawCollab: s.collab, ...score });
       }
       total.bonus = total.pr + total.model + total.collab;
       return total;
@@ -437,6 +442,46 @@ function computeBoard(data, rules, now) {
 
     const cur = prStatsAt(now);
     const score = scoreAt(now);
+    // 仅记录截至 now 的计分周；仓库和线程标识不进入人维度明细。
+    const details = new Map([...score.weeklyDetail].map(([week, scored]) => [week, {
+      ...scored,
+      merged: 0, lines: 0, commits: 0, direct: 0, directLines: 0,
+      stylePrs: 0, styleCut: 0, collabCount: 0, prCommentOnly: 0, issuesFiled: 0, models: new Map(),
+    }]));
+    const detailAt = (t) => t <= now ? details.get(weekStart(t, tz)) : undefined;
+    const countModel = (d, model) => d.models.set(model.label, (d.models.get(model.label) || 0) + 1);
+    for (const x of mergedPrs) {
+      const d = detailAt(x.merged);
+      if (!d) continue;
+      d.merged++;
+      d.lines += x.lines;
+      d.commits += x.commits;
+      if (x.styleCut > 0) d.stylePrs++;
+      d.styleCut += x.styleCut;
+      countModel(d, x.model);
+    }
+    for (const x of p.direct) {
+      const d = detailAt(x.t);
+      if (!d) continue;
+      d.direct++;
+      d.directLines += x.lines;
+      countModel(d, x.model);
+    }
+    for (const x of threads) {
+      const d = detailAt(x.t);
+      if (!d) continue;
+      d.collabCount++;
+      if (!x.full) d.prCommentOnly++;
+    }
+    for (const t of p.issueTimes) {
+      const d = detailAt(t);
+      if (d) d.issuesFiled++;
+    }
+    const weeklyDetail = [...details.values()].sort((a, b) => a.week - b.week).map((d) => ({
+      ...d,
+      models: [...d.models].map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+    }));
     const collab = threads.length;
     const prCommentOnly = threads.filter((x) => x.t <= now && !x.full).length;
     const weeksIn = (now - firstAt) / WEEK;
@@ -482,6 +527,7 @@ function computeBoard(data, rules, now) {
       bonusModel: score.model,
       bonusCollab: score.collab,
       weekly: score.weekly,
+      weeklyDetail,
       activeWeeks: new Set([...mergedTimes, ...p.activityTimes].map((t) => weekStart(t, tz))).size,
       lines: mergedPrs.reduce((n, x) => n + x.lines, 0),
       commits: mergedPrs.reduce((n, x) => n + x.commits, 0),
