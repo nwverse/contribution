@@ -40,6 +40,11 @@ test('档案构成与柱图双向联动，切周控件和柱图保留键盘焦�
   await expect(comp.getByText(`单纯他人 PR 评论 1 次 ×${RULES.score.prCommentWeight}`, { exact: false })).toBeVisible();
   await expect(comp.locator('.sbar i').first()).toHaveAttribute('data-tip-html', /已扣模型系数 0.2/);
   await expect(comp.locator('.meter.sm')).toHaveCount(2);
+  const prCard = comp.locator('.comp3-week > div').first();
+  const history = p.weeklyDetail[0];
+  await expect(prCard.locator('.cv')).toContainText(mag(history.pr));
+  await expect(prCard.locator('.fold')).toContainText('PR + 模型原始分 23.6');
+  await expect(prCard.locator('.meter i')).toHaveAttribute('style', `width:${((history.pr + history.model) / RULES.weeklyScoreCaps.pr * 100).toFixed(1)}%`);
   await expect(legend.getByText('已选周')).toBeVisible();
   await expect(selected).toHaveCount(1);
   await expect(current).toHaveCount(1);
@@ -61,6 +66,11 @@ test('档案构成与柱图双向联动，切周控件和柱图保留键盘焦�
 
   await current.click();
   await expect(select).toHaveValue(String(LAST));
+  const thisWeek = p.weeklyDetail[1];
+  await expect(prCard.locator('.cv')).toContainText(mag(thisWeek.pr));
+  await expect(comp.locator('.comp3-week > div').nth(1).locator('.cv')).toContainText('+0.5');
+  await expect(prCard.locator('.fold')).toContainText('PR + 模型原始分 25.0');
+  await expect(prCard.locator('.meter i')).toHaveAttribute('style', `width:${((thisWeek.pr + thisWeek.model) / RULES.weeklyScoreCaps.pr * 100).toFixed(1)}%`);
   await expect(comp.getByRole('button', { name: '下一周' })).toBeDisabled();
   await expect(comp.getByRole('button', { name: '回本周' })).toBeHidden();
   const prev = comp.getByRole('button', { name: '上一周' });
@@ -80,6 +90,51 @@ test('档案构成与柱图双向联动，切周控件和柱图保留键盘焦�
   await expect(page).toHaveURL(/\/profile\.html#u=frog-04$/);
   await expect(select).toHaveValue(String(LAST));
 });
+
+test('hash 导航读取链接中的历史周，同一贡献者也重新应用 URL，应用内换人回本周', async ({ page }) => {
+  await open(page, `/profile.html?week=${weekShort(LAST - 1)}#u=frog-03`);
+  const select = composition(page).getByRole('combobox', { name: '选择周' });
+  const path = `/profile.html?week=${weekShort(LAST - 1)}#u=frog-10`;
+  await page.goto(path);
+  await expect(select).toHaveValue(String(LAST - 1));
+  await expect(page).toHaveURL(new RegExp(`week=${weekShort(LAST - 1)}#u=frog-10$`));
+  await expect(page.locator('#wkHost .col[fill="var(--yolk-deep)"]')).toHaveCount(1);
+
+  await composition(page).getByRole('radio', { name: '累计' }).click();
+  await page.evaluate((week) => {
+    const url = new URL(location.href);
+    url.searchParams.set('week', week);
+    history.replaceState(history.state, '', url);
+    dispatchEvent(new HashChangeEvent('hashchange'));
+  }, weekShort(LAST - 2));
+  await expect(select).toHaveValue(String(LAST - 2));
+  await expect(composition(page).getByRole('radio', { name: '单周' })).toBeChecked();
+
+  await page.getByRole('button', { name: /下一位：frog-11/ }).click();
+  await expect(select).toHaveValue(String(LAST));
+  await expect(page).not.toHaveURL(/[?&]week=/);
+});
+
+for (const bonus of [0, 0.004]) {
+  for (const activity of ['merged', 'direct', 'collabCount']) {
+    test(`单周 ${activity} 活动在魔力 ${bonus} 时展示构成，零总分无百分比 @mobile`, async ({ page }) => {
+      const board = structuredClone(BOARD);
+      const p = board.people.find((p) => p.login === 'frog-03');
+      const detail = { ...p.weeklyDetail.at(-1), bonus, pr: 0, model: 0, collab: bonus, rawPr: 0, rawModel: 0, rawCollab: bonus,
+        merged: 0, direct: 0, collabCount: 0, issuesFiled: 0, prCommentOnly: 0, [activity]: 1 };
+      p.weekly = p.weekly.map(([week, value]) => [week, week === detail.week ? bonus : value]);
+      p.weeklyDetail = [detail];
+      await page.route('**/data/board.json', (route) => route.fulfill({ json: board }));
+      await open(page, `/profile.html#u=${p.login}`);
+      const comp = composition(page);
+      await expect(comp.locator('.comp3-week > div')).toHaveCount(3);
+      await expect(comp.getByText('这一周没有拿到魔力')).toHaveCount(0);
+      await expect(comp.locator('.wk-score .big')).toHaveText(`${bonus > 0 ? '+' : ''}0.0`);
+      if (bonus === 0) await expect(comp.locator('.share')).toHaveText(['占比 —', '占比 —', '占比 —']);
+      await expect(comp).not.toContainText(/NaN|Infinity/);
+    });
+  }
+}
 
 test('档案构成限制在首次贡献周，零分周可跳转，旧快照保留周总分', async ({ page }) => {
   const board = structuredClone(BOARD);

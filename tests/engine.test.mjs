@@ -579,7 +579,7 @@ test('weeklyDetail reconciles scores and splits PRs, pushes, styles, models and 
     assert.deepEqual(Array.from(d.models, (m) => ({ ...m })), e.models.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)));
     const score = weeklyScore(e.rawPr, e.rawModel, e.rawCollab, RULES);
     for (const field of ['pr', 'model', 'collab', 'bonus']) close(d[field], score[field]);
-    close(d.bonus, p.weekly.get(d.week));
+    assert.equal(d.bonus, p.weekly.get(d.week));
   });
   for (const [field, total] of [['pr', 'bonusPr'], ['model', 'bonusModel'], ['collab', 'bonusCollab'], ['bonus', 'bonus']]) {
     close(details.reduce((sum, d) => sum + d[field], 0), p[total]);
@@ -605,7 +605,7 @@ test('weeklyDetail includes actions at now, excludes future actions within the s
       close(d.rawCollab, RULES.score.collab);
       assert.equal(d.models.length, 1);
       assert.equal(d.models[0].count, 1);
-      close(d.bonus, p.weekly.get(d.week));
+      assert.equal(d.bonus, p.weekly.get(d.week));
     }
   }
 
@@ -619,4 +619,21 @@ test('weeklyDetail includes actions at now, excludes future actions within the s
   assert.equal(p.weeklyDetail[0].rawCollab, 0);
   assert.deepEqual(Array.from(p.weeklyDetail, (d) => d.week), [...p.weekly.keys()]);
   assert.equal(scorePerson([{ ...scorePr(1, monday), mergedAt: null, closedAt: null }], [], Date.parse(monday)).weeklyDetail.length, 0);
+});
+
+test('weeklyDetail uses the same floating-point accumulation order as weekly for mixed collaboration weights', () => {
+  const base = Date.parse(TIME);
+  const at = (second) => new Date(base + second * 1000).toISOString();
+  // 线程插入顺序是先两条 0.2 再两条 1；实际动作时间交替为 1、0.2、1、0.2。
+  const prs = [1, 3].map((second, i) => ({
+    ...activityPr({ comments: [comment(at(second), author)] }), number: i + 1,
+  }));
+  const p = scorePerson(prs, [scoreIssue(1, at(0)), scoreIssue(2, at(2))], base + 4000);
+  const d = p.weeklyDetail[0];
+  const weights = [1, RULES.score.prCommentWeight, 1, RULES.score.prCommentWeight];
+  const raw = weights.reduce((sum, weight) => sum + RULES.score.collab * weight, 0);
+  assert.equal(d.rawCollab, raw);
+  const expected = weeklyScore(0, 0, raw);
+  for (const field of ['pr', 'model', 'collab', 'bonus']) assert.equal(d[field], expected[field]);
+  assert.equal(d.bonus, p.weekly.get(d.week));
 });

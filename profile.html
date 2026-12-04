@@ -498,7 +498,7 @@
   // 本页接管「打开档案」：⌘K、人名、人物卡都在抽屉里换人
   K.setPersonHandler((login) => show(login, { open: true }));
 
-  function show(login, { open = false, keepScroll = false } = {}) {
+  function show(login, { open = false, keepScroll = false, fromURL = false } = {}) {
     const p = NW.byLogin.get(login) || [...NW.byLogin.values()].find((x) => x.login.toLowerCase() === String(login).toLowerCase());
     const prevTop = body.scrollTop;
     charts.forEach((c) => c && c.destroy && c.destroy());
@@ -507,9 +507,9 @@
     if (!p) { renderMissing(login); }
     else {
       const same = cur === p;
-      if (!same || !d.isOpen()) {
+      if (fromURL || !same || !d.isOpen()) {
         compMode = 'week';
-        compWeek = cur && !same ? LAST : Math.max(firstIdx(p), K.week.fromURL());
+        compWeek = cur && !same && !fromURL ? LAST : Math.max(firstIdx(p), K.week.fromURL());
         K.week.toURL(compWeek);
       }
       cur = p;
@@ -706,7 +706,8 @@
         ${rank ? `<span class="wk-rank num">当周第 <b>${rank} / ${top.length}</b> 名</span>` : ''}
       </div>
     </div>`;
-    if (v <= 0) return summary + `<div class="comp-empty">
+    const hasActivity = d && (d.merged > 0 || d.direct > 0 || d.collabCount > 0);
+    if (v <= 0.005 && !hasActivity) return summary + `<div class="comp-empty">
       <p><strong>这一周没有拿到魔力</strong>（无合入 PR、直接推送或有效协作）</p>
       <div class="row-wrap">
         ${latestActive >= 0 ? `<button type="button" class="btn btn-sm" data-comp-week="${latestActive}">跳到最近活跃周（${weekName(latestActive)} · ${weekMag(weekBonus(p, latestActive))}）</button>` : ''}
@@ -733,12 +734,14 @@
     };
     const card = (part) => {
       const key = part.key, v = d[key], cap = caps[key];
-      const share = `${v < 0 ? '−' : ''}${fmt.pct(Math.abs(v) / total, 1)}`;
+      const share = total > 0 ? `${v < 0 ? '−' : ''}${fmt.pct(Math.abs(v) / total, 1)}` : '—';
       const score = key === 'model' ? `${v < 0 ? '−' : '+'}${mag(Math.abs(v))}` : mag(v);
+      const raw = key === 'pr' ? d.rawPr + d.rawModel : d.rawCollab;
+      const capped = key === 'pr' ? d.pr + d.model : v;
       const fold = key === 'model'
         ? `原始加减 <b>${fmt.signed(d.rawModel, rawScore)}</b> → 随 PR 同系数折算`
-        : `原始分 <b>${rawScore(key === 'pr' ? d.rawPr : d.rawCollab)}</b> → 递减后 <b>${rawScore(v)}</b> / 上限 <b>${cap}</b>
-          <div class="meter sm" aria-hidden="true"><i style="width:${fmt.pct(K.clamp(v / cap, 0, 1), 1)}"></i></div>`;
+        : `${key === 'pr' ? 'PR + 模型原始分' : '原始分'} <b>${rawScore(raw)}</b> → 递减后 <b>${rawScore(capped)}</b> / 上限 <b>${cap}</b>
+          <div class="meter sm" aria-hidden="true"><i style="width:${fmt.pct(K.clamp(capped / cap, 0, 1), 1)}"></i></div>`;
       return `<div style="--k:${part.color}"><span class="key">${part.label}</span>
         <div class="cv${v < 0 ? ' neg' : ''}">${score}<span class="share">占比 ${share}</span></div>
         <div class="cd">${activity[key]}</div><div class="cd fold">${fold}</div></div>`;
@@ -1239,11 +1242,11 @@
 
   // ───────── 地址 #u=login ─────────
   const fromHash = () => { const m = location.hash.match(/(?:^#|&)u=([^&]+)/); return m ? decodeURIComponent(m[1]) : null; };
-  addEventListener('hashchange', () => { const l = fromHash(); if (l) show(l, { open: true }); else if (d.isOpen()) d.close(); });
+  addEventListener('hashchange', () => { const l = fromHash(); if (l) show(l, { open: true, fromURL: true }); else if (d.isOpen()) d.close(); });
   let booted = false;
   K.ready(() => {
     const h = fromHash();
-    if (h) show(h, { open: true });
+    if (h) show(h, { open: true, fromURL: true });
     else if (K.me.person) show(K.me.person.login, { open: true });
     else renderPfMe();
     booted = true;

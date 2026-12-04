@@ -361,13 +361,14 @@ function computeBoard(data, rules, now) {
         s.model += a.model;
         s.collab += a.collab;
       }
-      const total = { pr: 0, model: 0, collab: 0, bonus: 0, weekly: new Map() };
+      const total = { pr: 0, model: 0, collab: 0, bonus: 0, weekly: new Map(), weeklyDetail: new Map() };
       for (const [w, s] of weeks) {
         const score = weeklyScore(s.pr, s.model, s.collab, rules);
         total.pr += score.pr;
         total.model += score.model;
         total.collab += score.collab;
         total.weekly.set(w, score.bonus);
+        total.weeklyDetail.set(w, { week: w, rawPr: s.pr, rawModel: s.model, rawCollab: s.collab, ...score });
       }
       total.bonus = total.pr + total.model + total.collab;
       return total;
@@ -442,19 +443,12 @@ function computeBoard(data, rules, now) {
     const cur = prStatsAt(now);
     const score = scoreAt(now);
     // 仅记录截至 now 的计分周；仓库和线程标识不进入人维度明细。
-    const details = new Map([...score.weekly.keys()].map((week) => [week, {
-      week, bonus: 0, pr: 0, model: 0, collab: 0,
-      rawPr: 0, rawModel: 0, rawCollab: 0,
+    const details = new Map([...score.weeklyDetail].map(([week, scored]) => [week, {
+      ...scored,
       merged: 0, lines: 0, commits: 0, direct: 0, directLines: 0,
       stylePrs: 0, styleCut: 0, collabCount: 0, prCommentOnly: 0, issuesFiled: 0, models: new Map(),
     }]));
     const detailAt = (t) => t <= now ? details.get(weekStart(t, tz)) : undefined;
-    for (const a of acts) {
-      if (a.t > now) break;
-      const d = detailAt(a.t);
-      d.rawPr += a.pr;
-      d.rawModel += a.model;
-    }
     const countModel = (d, model) => d.models.set(model.label, (d.models.get(model.label) || 0) + 1);
     for (const x of mergedPrs) {
       const d = detailAt(x.merged);
@@ -476,7 +470,6 @@ function computeBoard(data, rules, now) {
     for (const x of threads) {
       const d = detailAt(x.t);
       if (!d) continue;
-      d.rawCollab += rules.score.collab * x.weight;
       d.collabCount++;
       if (!x.full) d.prCommentOnly++;
     }
@@ -486,7 +479,6 @@ function computeBoard(data, rules, now) {
     }
     const weeklyDetail = [...details.values()].sort((a, b) => a.week - b.week).map((d) => ({
       ...d,
-      ...weeklyScore(d.rawPr, d.rawModel, d.rawCollab, rules),
       models: [...d.models].map(([label, count]) => ({ label, count }))
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
     }));
