@@ -1,0 +1,122 @@
+name: Upload
+# 每小时运行 scripts/upload.mjs：拉取组织数据、计算贡献度并发布到 gh-pages。
+# 需要的 environment 与 secret、日志与缓存的处理见 README「定时上传」。
+on:
+  schedule:
+    - cron: '32 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 只拉取和计算，不发布（--dry-run）
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: board-upload
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  upload:
+    # 只在 main 上运行，发布的页面和规则以合入 main 的版本为准。
+    if: github.repository == 'nwverse/contribution' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # token 放在只允许 main 使用的 environment 里，其他分支上的 workflow 读不到。
+    environment:
+      name: board-upload
+      deployment: false
+    steps:
+      - name: Check secrets
+        env:
+          BOARD_TOKEN: ${{ secrets.BOARD_TOKEN }}
+        run: |
+          if [ -z "$BOARD_TOKEN" ]; then
+            echo "::error::没有配置 BOARD_TOKEN（environment board-upload 的 secret），见 README「定时上传」"
+            exit 1
+          fi
+          echo "CACHE_DIR=$RUNNER_TEMP/contribution" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # 缓存里有私有仓库的原始数据，fork 的 PR 也能读取默认分支的缓存，所以只存加密后的文件。
+      # 没有 key 完全相同的条目，按前缀取最新的一份。
+      - name: Restore cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cache.enc
+          key: board-cache-
+          restore-keys: board-cache-
+      - name: Decrypt cache
+        id: decrypt
+        env:
+          CACHE_PASS: ${{ secrets.BOARD_TOKEN }}
+        run: |
+          mkdir -p -m 700 "$CACHE_DIR"
+          enc="$RUNNER_TEMP/cache.enc"
+          [ -f "$enc" ] || { echo "没有缓存，本轮全量拉取"; exit 0; }
+          if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CACHE_PASS -in "$enc" 2>/dev/null | gunzip > "$CACHE_DIR/nwverse.json" 2>/dev/null; then
+            rm -f "$CACHE_DIR/nwverse.json"
+            echo "缓存无法解密或已损坏（换过 BOARD_TOKEN 时会这样），本轮全量拉取"
+          fi
+      # 公开仓库的 Actions 日志和 Step Summary 任何人可看。脚本的结论行是
+      # 「结果｜耗时 N 秒｜GraphQL…｜REST…｜重试…｜缓存 增量或全量（原因）」，请求次数能推算仓库数量，
+      # 全量原因与部分报错含仓库名，按 AGENTS.md「数据暴露范围」不能公开。
+      # 所以只显示结果、耗时、增量还是全量；失败时只显示不含仓库信息的类别。
+      - name: Upload
+        env:
+          GITHUB_TOKEN: ${{ secrets.BOARD_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.BOARD_PUBLISH_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          status=0
+          node scripts/upload.mjs "${args[@]}" > "$RUNNER_TEMP/upload.log" 2>&1 || status=$?
+          last=$(tail -n 1 "$RUNNER_TEMP/upload.log" | sed 's/^\[[^]]*\] //')
+          result=${last%%｜*}
+          extra=
+          case "$last" in *'｜耗时 '*) t=${last#*｜耗时 }; extra="｜耗时 ${t%%｜*}" ;; esac
+          case "$last" in *'｜缓存 增量'*) extra="${extra}｜增量" ;; *'｜缓存 全量'*) extra="${extra}｜全量" ;; esac
+          code=${result#*返回 HTTP }; code=${code%%[!0-9]*}
+          hint="管理员可用同一 token 在本机运行 node scripts/upload.mjs --dry-run --verbose 查看详情"
+          case "$result" in
+            已发布到*|内容没有变化*|--dry-run：*)
+              echo "${result}${extra}" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit "$status" ;;
+            '失败：token 无效或已过期'*|'失败：GitHub API 额度已用尽'*|'失败：找不到组织，或 token 没有访问权限'*)
+              msg="上传${result}" ;;
+            *' /repos/nwverse/contribution/'*'返回 HTTP '[0-9]*)
+              msg="发布失败：读写 gh-pages 返回 HTTP ${code}"
+              hint="检查发布用的 token 是否过期、是否属于仓库管理员" ;;
+            *'返回 HTTP '[0-9]*)
+              msg="上传失败：GitHub 请求返回 HTTP ${code}，请求地址可能含仓库名，不在公开日志中显示" ;;
+            '失败：网络请求失败'*)
+              msg="上传失败：网络请求失败" ;;
+            *)
+              msg="上传失败（退出码 ${status}），原因可能含仓库名，不在公开日志中显示" ;;
+          esac
+          echo "::error::${msg}${extra}。${hint}"
+          echo "${msg}${extra}。${hint}" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: Encrypt cache
+        id: encrypt
+        if: always() && steps.decrypt.outcome == 'success'
+        env:
+          CACHE_PASS: ${{ secrets.BOARD_TOKEN }}
+        run: |
+          f="$CACHE_DIR/nwverse.json"
+          [ -f "$f" ] || { echo "没有可保存的缓存"; exit 0; }
+          gzip -c "$f" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CACHE_PASS -out "$RUNNER_TEMP/cache.enc"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Save cache
+        if: always() && steps.encrypt.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/cache.enc
+          key: board-cache-${{ github.run_id }}-${{ github.run_attempt }}

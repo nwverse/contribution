@@ -48,6 +48,26 @@ token 权限：
 - `GITHUB_TOKEN`：classic token 需要 `repo`、`read:org`；fine-grained token 需要 nwverse 全部仓库的 Contents、Issues、Pull requests 只读，以及组织 Members 只读。
 - `PUBLISH_TOKEN`：fine-grained token 只授权本仓库的 Contents 读写即可。
 
+### 定时上传
+
+`.github/workflows/upload.yml` 在 `main` 上每小时第 32 分钟运行一次上传脚本，GitHub 的定时任务可能推迟几分钟到几十分钟。在 Actions 页面手动运行时可勾选只拉取不发布（`--dry-run`）。有缓存时一轮约一分钟；没有缓存时全量拉取，遇到限流可能超过 20 分钟，所以 job 超时设为 50 分钟。
+
+仓库管理员在 Settings → Environments 新建 `board-upload`，「Deployment branches and tags」只允许 `main`，再在这个 environment 里配置 secret：
+
+| Secret | 用途 |
+|---|---|
+| `BOARD_TOKEN` | 必填。读取组织数据，要能看到组织全部仓库，看不到的仓库不计分。建议用只读的 fine-grained token，权限同上面的 `GITHUB_TOKEN` |
+| `BOARD_PUBLISH_TOKEN` | 发布到 `gh-pages`。`gh-pages` 只允许仓库管理员更新，所以用管理员的 fine-grained token，只授权本仓库 Contents 读写。不配时用 `BOARD_TOKEN` 发布 |
+
+secret 放在 environment 而不是仓库级：仓库级 secret 对任何分支上的 workflow 都可用，有写权限的人推一个分支就能读到。`main` 上的 workflow 仍取决于合入 `main` 的 PR，需要时可用 CODEOWNERS 要求 `.github/workflows/` 的改动经管理员批准。
+
+本仓库公开，Actions 日志和 Step Summary 任何人可看，fork 的 PR 也能读取默认分支的 Actions 缓存，所以：
+
+- 日志只显示结论行的结果、耗时和增量还是全量，不显示请求次数，因为请求次数能推算仓库数量。失败时只显示不含仓库信息的类别：token 失效、额度用尽、找不到组织、读写 `gh-pages` 的 HTTP 状态码、其他请求的 HTTP 状态码、网络失败；详情由管理员用同一 token 在本机运行 `node scripts/upload.mjs --dry-run --verbose` 查看。
+- 拉取缓存用 `BOARD_TOKEN` 加密后存进 Actions 缓存，不上传产物。换 token 后旧缓存解不开，下一轮自动全量拉取一次。
+
+定时运行失败时，GitHub 把通知发给最后修改 `cron` 那一行的人。启用后停掉本机的定时上传，免得重复发布。
+
 上传脚本依赖 Node.js 18 及以上，无第三方依赖；`package.json` 只声明端到端测试用的 Playwright。
 
 ## 修改规则或页面
