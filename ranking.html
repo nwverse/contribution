@@ -1030,12 +1030,12 @@
 
   // ═════════════════ 公式：单个 PR 计算器 ═════════════════
   (function formula() {
-    const S = N.RULES.score, CAPS = N.RULES.weeklyScoreCaps;
+    const R = N.RULES, S = R.score, CAPS = R.weeklyScoreCaps;
     const models = N.summary.models.slice().sort((a, b) => b.weight - a.weight || b.count - a.count);
     const topM = models[0];
     $('#fxMain').innerHTML = `<span class="lhs">魔力</span><span>=</span><span class="sig"><b>Σ</b><small>每周</small></span><span class="par">(</span>`
       + `<span class="tm" data-tip="P 是当周含模型加成的 PR 原始分">${CAPS.pr}P ÷ (${CAPS.pr} + P)</span><span>+</span>`
-      + `<span class="tm" data-tip="C 是当周协作次数乘以每次协作分">${CAPS.collab}C ÷ (${CAPS.collab} + C)</span><span class="par">)</span>`;
+      + `<span class="tm" data-tip="C 是当周协作权重之和 × ${S.collab}；单纯在他人 PR 下评论按 ×${R.score.prCommentWeight} 折算">${CAPS.collab}C ÷ (${CAPS.collab} + C)</span><span class="par">)</span>`;
     let m = models.findIndex((x) => x === topM);
     $('#fxModels').innerHTML = models.map((x, k) => `<button type="button" class="chip ${x.weight < 1 ? 'neg' : ''}" role="radio" data-k="${k}" aria-pressed="${k === m}" aria-checked="${k === m}" data-tip="组织里有 ${fmt.int(x.count)} 个合入 PR 是这个署名"><span class="chk">${icon('check', 13)}</span>${esc(x.label)} <b>×${x.weight}</b></button>`).join('');
     const L = $('#fxLines'), C = $('#fxCommits'), Nn = $('#fxN');
@@ -1102,7 +1102,7 @@
         <p class="footnote" style="margin-top:10px">${icon('egg', 13)}<span>首次贡献起 ${R.newbie.days} 天内合入 ≥ ${R.newbie.merged} 且活跃周 ≥ ${R.newbie.activeWeeks} 即孵化，或魔力 ≥ ${R.hatchBonus} 直接孵化${R.newbie.since ? '；看板上线前来的、第一次没通过的，从上线日起补考一次' : ''}。考核期内叫<b class="strong">蛙卵</b>（${N.summary.pending} 人），期满未达标叫<b class="strong">未孵化</b>（${N.summary.failed} 人）。</span></p></div>
       <div class="gl-sec"><dl class="gl-dl">
         <dt>魔力</dt><dd>合入 PR 分（含直接推送，已乘模型系数）与协作分按周累计；当周 PR 原始分 P 按 ${R.weeklyScoreCaps.pr}P/(${R.weeklyScoreCaps.pr}+P) 递减，协作分 C 按 ${R.weeklyScoreCaps.collab}C/(${R.weeklyScoreCaps.collab}+C) 递减，两者分别计分。</dd>
-        <dt>协作</dt><dd>参与别人的 PR 或 issue：review、评论、帮人合入。同一个只算一次；自己提的有效 issue 也算。每次贡献原始分 +${R.score.collab}，再按当周协作总量递减计入魔力。</dd>
+        <dt>协作</dt><dd>参与别人的 PR 或 issue：review、评论、帮人合入；自己提的有效 issue 也算。同一线程只算一次，保留最早参与时间，取最高权重。每个线程贡献原始分 ${R.score.collab} × 权重，单纯在他人 PR 下评论按 ×${R.score.prCommentWeight} 折算，review、帮人合入与自提或评论 issue 按全额计算，再按当周协作总量递减计入魔力。</dd>
         <dt>活跃周</dt><dd>有合入、直接推送或协作的不同自然周（周一 0 点起，UTC+8）。</dd>
         <dt>合入率</dt><dd>合入 ÷ 已收尾。已收尾 = 合入 + 被他人关闭 + 打开超 ${R.staleOpenDays} 天未合；自己关闭的算撤回，不计入。</dd>
         <dt><span class="tag tag-warn">${icon('alert-triangle', 11)}合入率警告</span></dt><dd>已收尾越多，警告线越高。只提醒，不扣魔力，也不影响形态。<div class="gl-warn">${wl}</div></dd>

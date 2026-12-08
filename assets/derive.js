@@ -41,6 +41,7 @@ window.RULES = window.RULES || RULES;
 
   for (const p of people) {
     p.wk = new Map(p.weekly); // weekStart → 当周魔力（PR 与协作分别按递减曲线计算）
+    p.wkDetail = new Map(Array.isArray(p.weeklyDetail) ? p.weeklyDetail.map((d) => [d.week, d]) : []);
     // 每周末累计魔力；魔力 = 各周得分之和，所以任意一周的历史魔力都能精确还原
     let s = 0;
     p.cum = W.map((w) => (s += p.wk.get(w) || 0));
