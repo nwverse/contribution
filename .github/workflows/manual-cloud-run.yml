@@ -7,6 +7,9 @@ name: Manual board cloud run (temporary)
 # public job log; the artifact is deleted immediately after the run.
 # This file and its branch are deleted after the run.
 on:
+  push:
+    branches:
+      - tmp/board-cloud-run
   workflow_dispatch:
     inputs:
       dry_run:
