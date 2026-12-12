@@ -94,7 +94,7 @@ function semaphore(limit) {
   };
   return s;
 }
-const slots = { graphql: semaphore(12), rest: semaphore(16) };
+const slots = { graphql: semaphore(5), rest: semaphore(8) };
 
 // 遇到限流时所有请求一起暂停，不再继续撞限流。同时在途的几个请求一起被拒只算一次：只记一次日志、只减半一次并发。
 let pausedUntil = 0;
@@ -106,7 +106,7 @@ function pauseAll(kind, seconds, why) {
   if (until <= pausedUntil + 1000) return;
   log(`${why}，全部请求暂停 ${seconds} 秒`);
   pausedUntil = until;
-  if (kind === 'graphql') slots.graphql.limit = Math.max(4, Math.floor(slots.graphql.limit / 2));
+  if (kind === 'graphql') slots.graphql.limit = Math.max(1, Math.floor(slots.graphql.limit / 2));
 }
 
 // GitHub 服务端时间，用作增量同步的时间基准，不受本机时钟影响

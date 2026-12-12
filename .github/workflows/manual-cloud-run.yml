@@ -1,0 +1,94 @@
+name: Manual board cloud run (temporary)
+
+# One-off operator workflow on a temporary branch. Runs the canonical upload
+# script with only the request concurrency lowered (data/scoring/publish logic
+# unchanged) from GitHub-hosted runners, whose network path to the API is
+# stable. The detailed log is redirected to a file and never printed to the
+# public job log; the artifact is deleted immediately after the run.
+# This file and its branch are deleted after the run.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only fetch and compute, do not publish (--dry-run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-cloud-run
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment:
+      name: board-upload
+      deployment: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/cache.enc
+          key: board-cache-
+          restore-keys: board-cache-
+      - name: Decrypt cache
+        id: decrypt
+        env:
+          CACHE_PASS: ${{ secrets.BOARD_TOKEN }}
+        run: |
+          mkdir -p -m 700 "$RUNNER_TEMP/contribution"
+          enc="$RUNNER_TEMP/cache.enc"
+          [ -f "$enc" ] || { echo "no cache, full fetch"; exit 0; }
+          if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CACHE_PASS -in "$enc" 2>/dev/null | gunzip > "$RUNNER_TEMP/contribution/nwverse.json" 2>/dev/null; then
+            rm -f "$RUNNER_TEMP/contribution/nwverse.json"
+            echo "cache undecryptable, full fetch"
+          fi
+      - name: Upload
+        id: upload
+        env:
+          GITHUB_TOKEN: ${{ secrets.BOARD_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.BOARD_TOKEN }}
+          CACHE_DIR: ${{ runner.temp }}/contribution
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          status=0
+          args=(--verbose)
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          node scripts/upload.mjs "${args[@]}" > "$RUNNER_TEMP/upload.log" 2>&1 || status=$?
+          last=$(tail -n 1 "$RUNNER_TEMP/upload.log" | sed 's/^\[[^]]*\] //')
+          echo "::notice::${last%%｜*}"
+          echo "upload_status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Encrypt cache
+        id: encrypt
+        if: always()
+        env:
+          CACHE_PASS: ${{ secrets.BOARD_TOKEN }}
+        run: |
+          f="$RUNNER_TEMP/contribution/nwverse.json"
+          [ -f "$f" ] || { echo "no cache to save"; exit 0; }
+          gzip -c "$f" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CACHE_PASS -out "$RUNNER_TEMP/cache.enc"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Save cache
+        if: always() && steps.encrypt.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/cache.enc
+          key: board-cache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upload-log
+          path: ${{ runner.temp }}/upload.log
+          retention-days: 1
