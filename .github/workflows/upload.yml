@@ -23,7 +23,9 @@ jobs:
     # 只在 main 上运行，发布的页面和规则以合入 main 的版本为准。
     if: github.repository == 'nwverse/contribution' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    # 没有缓存时全量拉取，2026-12-12 实测约 142 分钟（含限流和 502 退避）。被取消的一轮不留缓存，下一轮仍是全量，
+    # 超时短于全量就永远建不起缓存，所以按全量留余量；GitHub 托管 runner 的上限是 360 分钟。有缓存时一轮约一两分钟。
+    timeout-minutes: 300
     # token 放在只允许 main 使用的 environment 里，其他分支上的 workflow 读不到。
     environment:
       name: board-upload

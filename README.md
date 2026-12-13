@@ -50,7 +50,7 @@ token 权限：
 
 ### 定时上传
 
-`.github/workflows/upload.yml` 在 `main` 上每小时第 32 分钟运行一次上传脚本，GitHub 的定时任务可能推迟几分钟到几十分钟。在 Actions 页面手动运行时可勾选只拉取不发布（`--dry-run`）。有缓存时一轮约一分钟；没有缓存时全量拉取，遇到限流可能超过 20 分钟，所以 job 超时设为 50 分钟。
+`.github/workflows/upload.yml` 在 `main` 上每小时第 32 分钟运行一次上传脚本，GitHub 的定时任务可能推迟几分钟到几十分钟。在 Actions 页面手动运行时可勾选只拉取不发布（`--dry-run`）。有缓存时一轮约一两分钟；没有缓存时全量拉取，2026-12-12 实测约 142 分钟（含限流和 502 退避）。被取消的一轮不会留下缓存，下一轮仍是全量，所以 job 超时按全量留余量，设为 300 分钟（GitHub 托管 runner 的上限是 360 分钟）。
 
 仓库管理员在 Settings → Environments 新建 `board-upload`，「Deployment branches and tags」只允许 `main`，再在这个 environment 里配置 secret：
 
