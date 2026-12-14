@@ -828,7 +828,7 @@
     const topShare = ratio(top.reduce((a, p) => a + p.bonus, 0), total);
     const inflight = NW.people.reduce((a, p) => a + p.inflight, 0);
     const backlog = NW.people.slice().sort((a, b) => b.inflight - a.inflight)[0];
-    $('#healthSub').textContent = `${K.week.range(0).split(' – ')[0]}至今 · 截至 ${fmt.md(NW.now)} ${fmt.hm(NW.now)}`;
+    $('#healthSub').textContent = `${K.week.range(0).split(' – ')[0]}至今 · 截至 ${fmt.md(NW.now)} ${fmt.hms(NW.now)}`;
     $('#healthKpis').innerHTML = [
       K.kpi({ icon: 'users', label: '贡献者', value: S.contributors, sub: `${nw(`组织成员 <b>${S.memberContributors}</b>`)}<span class="dot"> · </span>${nw(`组织外 <b>${S.outsiders}</b>`)}` }),
       K.kpi({ icon: 'git-merge', label: '合入 PR', value: S.merged, sub: nw(`共开 <b>${fmt.int(S.prs)}</b> 个 PR`) }),
