@@ -52,9 +52,10 @@
     signed: (d, f = fmt.int) => (d > 0 ? '+' : d < 0 ? '−' : '±') + f(Math.abs(d)),
     md: (t) => { const d = new Date(t + TZ); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`; },
     hm: (t) => new Date(t + TZ).toISOString().slice(11, 16),
+    hms: (t) => new Date(t + TZ).toISOString().slice(11, 19),
     week: (t) => new Date(t + TZ).toISOString().slice(5, 10),
     date: (t) => new Date(t + TZ).toISOString().slice(0, 10),
-    datetime: (t) => new Date(t + TZ).toISOString().slice(0, 16).replace('T', ' '),
+    datetime: (t) => new Date(t + TZ).toISOString().slice(0, 19).replace('T', ' '),
     ago: (days) => (days <= 0 ? '今天' : days === 1 ? '昨天' : `${days} 天前`),
   };
 
@@ -384,7 +385,7 @@
     // 对比的那一周怎么称呼：选本周时是「上周」，其余一律「前一周」
     prevName: (i) => (i === NW.last ? '上周' : '前一周'),
     day: () => Math.floor((NW.now - NW.W[NW.last]) / DAY) + 1, // 本周第几天（1–7）
-    asOf: () => `截至 ${fmt.md(NW.now)} ${fmt.hm(NW.now)}`,
+    asOf: () => `截至 ${fmt.md(NW.now)} ${fmt.hms(NW.now)}`,
     status(i) {
       return i === NW.last
         ? `<span class="status live"><i class="live-dot"></i>进行中 · 第 ${week.day()} 天</span>`
@@ -1002,7 +1003,7 @@
       <a class="org-link" href="${ORG_URL}" target="_blank" rel="noopener" aria-label="回到奶蛙宇宙 GitHub 组织（新窗口打开）">${icon('github', 15)}<span class="lbl">回到奶蛙</span>${icon('arrow-up-right', 12, 'ext')}</a>
       <a class="access-link" href="${ACCESS_URL}" target="_blank" rel="noopener" aria-label="申请组织邀请与仓库权限（新窗口打开）">${icon('user-plus', 15)}<span class="lbl">申请权限</span>${icon('arrow-up-right', 12, 'ext')}</a>
       <div class="appbar-r">
-        <span class="fresh" data-tip="数据快照生成于 ${esc(fmt.datetime(NW.now))}（UTC+8）"><i class="live-dot"></i><span class="fresh-label">数据更新于</span>${fmt.week(NW.now)} ${fmt.hm(NW.now)}</span>
+        <span class="fresh" data-tip="数据快照生成于 ${esc(fmt.datetime(NW.now))}（UTC+8）"><i class="live-dot"></i><span class="fresh-label">数据更新于</span>${fmt.week(NW.now)} ${fmt.hms(NW.now)}</span>
         <button type="button" class="btn search-btn" data-action="cmdk" aria-label="搜索贡献者（${mod}K）">${icon('search', 15)}<span class="lbl">搜索贡献者</span><span class="kbds only-kbd"><kbd>${mod}</kbd><kbd>K</kbd></span></button>
         <div class="me-wrap" data-me-wrap></div>
         <button type="button" class="btn btn-ghost btn-icon only-kbd hide-sm" data-action="keys" aria-label="键盘快捷键" data-tip="键盘快捷键  ?">${icon('keyboard', 18)}</button>
