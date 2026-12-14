@@ -25,20 +25,21 @@ function sandbox(t) {
   const dir = tempDir(t);
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.copyFileSync(path.join(root, 'scripts/upload.mjs'), path.join(dir, 'scripts/upload.mjs'));
+  fs.copyFileSync(path.join(root, 'scripts/snapshot.mjs'), path.join(dir, 'scripts/snapshot.mjs'));
   for (const entry of fs.readdirSync(root)) {
     if (!['scripts', 'dist', 'node_modules', '.git', 'tests'].includes(entry)) fs.symlinkSync(path.join(root, entry), path.join(dir, entry));
   }
   return dir;
 }
 
-function run(dir, world, { args = ['--dry-run'], cache = 'cache' } = {}) {
+function run(dir, world, { args = ['--dry-run'], cache = 'cache', env = {} } = {}) {
   const worldFile = path.join(dir, 'world.json');
   const logFile = path.join(dir, 'requests.log');
   fs.writeFileSync(worldFile, JSON.stringify(world));
   fs.rmSync(logFile, { force: true });
   const stdout = execFileSync(process.execPath, ['--import', fixture, path.join(dir, 'scripts/upload.mjs'), ...args, ...(process.env.DEBUG_UPLOAD ? ['--verbose'] : [])], {
     cwd: dir, timeout: 20_000, encoding: 'utf8',
-    env: { PATH: process.env.PATH, GITHUB_TOKEN: 'fixture-only', ORG: 'fixture-org', CACHE_DIR: path.join(dir, cache), UPLOAD_FIXTURE_WORLD: worldFile, UPLOAD_FIXTURE_LOG: logFile },
+    env: { PATH: process.env.PATH, GITHUB_TOKEN: 'fixture-only', ORG: 'fixture-org', CACHE_DIR: path.join(dir, cache), UPLOAD_FIXTURE_WORLD: worldFile, UPLOAD_FIXTURE_LOG: logFile, ...env },
   });
   return {
     stdout,
@@ -526,6 +527,25 @@ test('a node batch that fails on the server is split in halves; small batches an
   // (502, then exceeded resource limits) is retried at 15
   assert.deepEqual(requests.filter((r) => r.includes('files(first')).map((r) => Number(r.split(' ').pop())), [30, 30, 15, 15, 15, 15]);
   assert.match(stdout, /重试 4 次/);
+});
+
+test('weekly cutoff trims raw events and fixes generatedAt to Sunday 23:59:59 Beijing time', (t) => {
+  const dir = sandbox(t);
+  const world = issueWorld('complete');
+  world.now = '2026-12-14T01:00:00Z';
+  world.repos[0].items.push(pr('fixture-project', 2, 'fixture-recent', {
+    createdAt: '2026-12-13T10:00:00Z',
+    mergedAt: '2026-12-13T12:00:00Z',
+    comments: [['fixture-commenter', '2026-12-14T00:30:00Z']],
+  }));
+  const cutoff = '2026-12-13T15:59:59Z';
+  const { board, stdout } = run(dir, world, { env: { SNAPSHOT_CUTOFF: cutoff } });
+  assert.equal(board.generatedAt, '2026-12-13T15:59:59.000Z');
+  assert.equal(board.now, Date.parse(cutoff));
+  assert.ok(board.people.every((p) => p.lastAt <= Date.parse(cutoff)));
+  const commenter = board.people.find((p) => p.login === 'fixture-commenter');
+  assert.equal(commenter, undefined);
+  assert.match(stdout, /本次快照截止：2026-12-13T15:59:59\.000Z/);
 });
 
 test('publishing uploads only changed files and skips an unchanged branch', (t) => {

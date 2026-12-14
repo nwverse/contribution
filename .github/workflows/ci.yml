@@ -24,6 +24,7 @@ jobs:
         run: |
           node --check engine.js
           node --check scripts/upload.mjs
+          node --check scripts/snapshot.mjs
       - name: Load the scoring engine
         run: node --input-type=module -e "await import('./engine.js')"
       - name: Test scoring engine and upload

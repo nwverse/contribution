@@ -16,7 +16,8 @@
 ## 代码结构
 
 - `engine.js`：规则（`RULES`）与计算，页面和上传脚本共用。只依赖输入数据、规则与时间。
-- `scripts/upload.mjs`：拉取、计算、按上节范围裁剪字段，然后把 `SITE_FILES` 列出的页面、资源与数据一起发布。查询参数按 GitHub 计点规则调过，每批 1 点。拉取结果缓存在仓库工作区之外，每次只拉增量，并轮流校验一部分缓存。
+- `scripts/snapshot.mjs`：周快照截止时间与原始数据 as-of 裁剪；只处理进入引擎的输入，不修改增量缓存。
+- `scripts/upload.mjs`：拉取、计算、按上节范围裁剪字段，然后把 `SITE_FILES` 列出的页面、资源与数据一起发布。查询参数按 GitHub 计点规则调过，每批 1 点。拉取结果缓存在仓库工作区之外，每次只拉增量，并轮流校验一部分缓存；`--weekly` 完整校验一次。
 - `tests/fixtures/upload-github.mjs`：按世界快照应答的假 GitHub，`tests/upload.test.mjs` 用它比对增量与全量拉取的结果。
 - 页面：`index.html`（本周）、`ranking.html`（排行榜）、`profile.html`（档案）、`hatchery.html`（孵化台）、`pond.html`（形态池）、`rules.html`（规则与口径）。只读取 `data/board.json` 展示。
 - `assets/`：`boot.js` 读取数据后加载其余脚本并执行页面脚本；`derive.js` 展示用的派生指标（逐周累计、历史名次、预计升级），阈值读 `RULES`；`kit.js` 组件与交互；`tokens.css` 设计令牌与组件样式；`icons.js` 奶蛙形象。
