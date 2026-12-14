@@ -286,7 +286,8 @@ const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size
 //   默认分支 commit：按 head 缓存，head 前移时用 compare 取新增 commit 再按 GitHub 的列表顺序重排；不是前移（force-push）时整仓重列。
 //   合入 PR 的改动文件、关闭 PR 的关闭人、commit 的 PR 归属与改动行：按节点 id 缓存。
 // 仓库按节点 id 对应，改名后缓存照用，删除或移出组织后丢弃。
-// 每次运行另外重新拉取约 1/VERIFY_SLOTS 的已缓存数据，与缓存比对并替换，VERIFY_SLOTS 次运行（每小时一次即一天）全部校验一遍。
+// 每次运行另外重新拉取约 1/VERIFY_SLOTS 的已缓存数据，与缓存比对并替换，VERIFY_SLOTS 次普通运行能轮到每一页；
+// 每周快照使用 --weekly，会在同一轮完整校验所有缓存分片。
 // 缓存内容的结构或解析方式（例如 commitAuthors）改变时提升 CACHE_VERSION，旧缓存随之作废。
 const CACHE_VERSION = 1;
 const CACHE_DIR = process.env.CACHE_DIR || path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'contribution');
