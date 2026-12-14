@@ -1,15 +1,24 @@
 name: Upload
-# 每小时运行 scripts/upload.mjs：拉取组织数据、计算贡献度并发布到 gh-pages。
-# 需要的 environment 与 secret、日志与缓存的处理见 README「定时上传」。
+# 每周日 23:59（UTC+8）运行 scripts/upload.mjs：按该时刻严格裁剪数据、计算贡献度并发布到 gh-pages。
+# 调度可能延迟，脚本会把截止点固定在刚结束的周日 23:59:59；需要的 environment 与 secret、日志与缓存见 README「定时上传」。
 on:
   schedule:
-    - cron: '32 * * * *'
+    # 15:59 UTC = 23:59 Asia/Shanghai（UTC+8）；秒数由脚本固定为 59。
+    - cron: '59 15 * * 0'
   workflow_dispatch:
     inputs:
       dry_run:
         description: 只拉取和计算，不发布（--dry-run）
         type: boolean
         default: false
+      weekly_snapshot:
+        description: 按北京周日 23:59:59 严格截止
+        type: boolean
+        default: true
+      snapshot_cutoff:
+        description: 可选 ISO 截止时间（留空使用周日截止）
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -23,9 +32,9 @@ jobs:
     # 只在 main 上运行，发布的页面和规则以合入 main 的版本为准。
     if: github.repository == 'nwverse/contribution' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # 没有缓存时全量拉取，2026-12-12 实测约 142 分钟（含限流和 502 退避）。被取消的一轮不留缓存，下一轮仍是全量，
-    # 超时短于全量就永远建不起缓存，所以按全量留余量；GitHub 托管 runner 的上限是 360 分钟。有缓存时一轮约一两分钟。
-    timeout-minutes: 300
+    # 没有缓存时全量拉取，2026-12-12 实测约 142 分钟（含限流和 502 退避）。周任务还会校验整份缓存，
+    # 比每小时分片校验多；被取消的一轮不留缓存，下一轮仍是全量，所以按 GitHub 托管 runner 上限留余量。
+    timeout-minutes: 360
     # token 放在只允许 main 使用的 environment 里，其他分支上的 workflow 读不到。
     environment:
       name: board-upload
@@ -75,9 +84,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.BOARD_TOKEN }}
           PUBLISH_TOKEN: ${{ secrets.BOARD_PUBLISH_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run }}
+          WEEKLY_SNAPSHOT: ${{ github.event_name == 'schedule' || inputs.weekly_snapshot == true }}
+          SNAPSHOT_CUTOFF: ${{ inputs.snapshot_cutoff }}
         run: |
           args=()
           if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          if [ "$WEEKLY_SNAPSHOT" = true ]; then args+=(--weekly); fi
           status=0
           node scripts/upload.mjs "${args[@]}" > "$RUNNER_TEMP/upload.log" 2>&1 || status=$?
           last=$(tail -n 1 "$RUNNER_TEMP/upload.log" | sed 's/^\[[^]]*\] //')

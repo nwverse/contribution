@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 拉取 GitHub 组织数据，计算人维度的贡献度，把页面、资源、引擎与 data/board.json 一次提交到发布分支。
-// 用法：node scripts/upload.mjs [--dry-run] [--no-cache] [--verbose]
+// 用法：node scripts/upload.mjs [--weekly] [--dry-run] [--no-cache] [--verbose]
+//   --weekly   按北京周日 23:59:59 严格截止，并完整校验一次缓存
 //   --dry-run   只拉取和计算，结果写到 dist/board.json，不发布；仍读取发布分支，报告内容有没有变化
 //   --no-cache  不读缓存，全量拉取后重建缓存
 //   --verbose   输出各仓库的同步方式、重试与各阶段的耗时和请求数
@@ -12,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { resolveSnapshotCutoff, trimDataAsOf } from './snapshot.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ORG = process.env.ORG || 'nwverse';
@@ -20,6 +22,9 @@ const PAGES_BRANCH = process.env.PAGES_BRANCH || 'gh-pages';
 const DRY_RUN = process.argv.includes('--dry-run');
 const NO_CACHE = process.argv.includes('--no-cache');
 const VERBOSE = process.argv.includes('--verbose');
+const WEEKLY_SNAPSHOT = process.argv.includes('--weekly') || ['1', 'true', 'yes'].includes((process.env.WEEKLY_SNAPSHOT || '').toLowerCase());
+const SNAPSHOT_CUTOFF_INPUT = process.env.SNAPSHOT_CUTOFF || process.env.AS_OF || null;
+const resolveSnapshotTime = (now = Date.now()) => resolveSnapshotCutoff({ weekly: WEEKLY_SNAPSHOT, cutoff: SNAPSHOT_CUTOFF_INPUT, now });
 // 随数据一起发布的站点文件，保证页面与生成数据的引擎是同一版本
 const SITE_FILES = [
   'index.html', 'ranking.html', 'profile.html', 'hatchery.html', 'pond.html', 'rules.html',
@@ -287,6 +292,9 @@ const CACHE_VERSION = 1;
 const CACHE_DIR = process.env.CACHE_DIR || path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'contribution');
 const CACHE_FILE = path.join(CACHE_DIR, `${ORG}.json`);
 const VERIFY_SLOTS = 24;
+// Weekly snapshots run once per week. Verify the whole cache on each run so a
+// weekly boundary cannot preserve an unnoticed incremental-sync miss for weeks.
+const VERIFY_ALL = WEEKLY_SNAPSHOT;
 // 增量同步从上次同步时间往前多看这么久，覆盖 GitHub 副本延迟
 const SINCE_MARGIN_MS = 10 * 60 * 1000;
 // squash、rebase 合入的 commit 关联到 PR 有延迟：提交时间在这段时间内、上次查到不属于 PR 的，每次重查
@@ -627,7 +635,7 @@ async function syncItems(gh, org, repo, prev, ctx) {
       const maxCached = prev.items.reduce((max, it) => Math.max(max, it.number), 0);
       for (let n = maxCached + 1; n <= repo.maxNumber; n++) updated.add(n);
       const items = new Map(prev.items.map((it) => [it.number, it]));
-      const checks = [...items.keys()].filter((n) => n % VERIFY_SLOTS === ctx.slot && !updated.has(n));
+      const checks = [...items.keys()].filter((n) => !updated.has(n) && (ctx.verifyAll || n % VERIFY_SLOTS === ctx.slot));
       const fetched = await fetchNumbers(gh, org, repo, [...updated, ...checks]);
       // 校验：上次同步前就没再更新、内容却变了的条目（例如账号改名），说明 updatedAt 没覆盖到这类变动
       for (const n of checks) {
@@ -710,7 +718,7 @@ function nodeCache(gh, phase, query, prev, ctx, { valid = () => true, value }) {
         const cached = prev?.[e.id];
         const keep = cached !== undefined && valid(cached, e);
         if (keep) values[e.id] = cached;
-        const check = keep && slotOf(e.id) === ctx.slot;
+        const check = keep && (ctx.verifyAll || slotOf(e.id) === ctx.slot);
         if (keep && !check) continue;
         asked.set(e.id, { e, check });
         ids.push(e.id);
@@ -811,10 +819,10 @@ function listOrder(head, since, bySha) {
 
 // 校验分片落在这个仓库的哪几页，就重新列出这几页与缓存比对；返回不一致的 commit 数。
 // 页从最旧的一端数，新 commit 加在前面时已有 commit 的分片基本不变，VERIFY_SLOTS 次运行能轮到每一页。
-async function verifyCommits(gh, org, repo, commits, slot) {
+async function verifyCommits(gh, org, repo, commits, slot, verifyAll = false) {
   let stale = 0;
   const total = Math.ceil(commits.length / COMMIT_PAGE) || 1;
-  const pages = Array.from({ length: total }, (_, k) => k + 1).filter((p) => (total - p) % VERIFY_SLOTS === slot);
+  const pages = Array.from({ length: total }, (_, k) => k + 1).filter((p) => verifyAll || (total - p) % VERIFY_SLOTS === slot);
   await runPool(pages.map((page) => async () => {
     const real = (await gh.rest('commits', 'GET', commitsUrl(org, repo, page))).data.map(toCommit);
     const cached = commits.slice((page - 1) * COMMIT_PAGE, page * COMMIT_PAGE);
@@ -849,7 +857,7 @@ async function syncCommits(gh, org, repo, prev, ctx) {
     }
   }
   if (commits && ctx.slot !== null) {
-    const stale = await verifyCommits(gh, org, repo, commits, ctx.slot);
+    const stale = await verifyCommits(gh, org, repo, commits, ctx.slot, ctx.verifyAll);
     if (stale) {
       addStale(ctx, 'commits', stale);
       ctx.rescans++;
@@ -881,6 +889,7 @@ async function fetchAll(gh, org, cache) {
     syncedAt: meta.syncedAt,
     changedActors,
     slot: cache ? cache.slot : null,
+    verifyAll: VERIFY_ALL,
     stale: {},
     rescans: 0,
   };
@@ -1109,6 +1118,8 @@ function finalLine(started, result, cacheHow) {
 }
 
 async function main(started, state) {
+  const snapshotCutoff = resolveSnapshotTime();
+  if (snapshotCutoff) log(`本次快照截止：${new Date(snapshotCutoff).toISOString()}（UTC；页面时间为 UTC+8）`);
   const token = resolveToken();
   const gh = client(token);
   const { cache, why } = await timed('cache', () => loadCache());
@@ -1118,7 +1129,9 @@ async function main(started, state) {
   const { data, cache: next, summary } = await fetchAll(gh, ORG, cache);
   if (summary.stale) state.cacheHow += `，校验发现 ${summary.stale} 项与缓存不符，已更新`;
   if (summary.stale) log(`校验：${summary.stale} 项与缓存不符，已替换（${Object.entries(summary.staleDetail).map(([k, v]) => `${PHASES[k] || k} ${v}`).join('，')}）`);
-  const board = await timed('compute', () => computeBoard(data, RULES, Date.now()));
+  const computeNow = snapshotCutoff ?? Date.now();
+  const computeData = snapshotCutoff ? trimDataAsOf(data, snapshotCutoff) : data;
+  const board = await timed('compute', () => computeBoard(computeData, RULES, computeNow));
   const json = `${JSON.stringify(serialize(board))}\n`;
   const delta = cache ? `PR/issue 更新 ${summary.updated} 个，新 commit ${summary.added} 个，整仓重拉 ${summary.rescans} 次` : '全量';
   log(`拉取完成：${summary.repos} 个仓库、${summary.members} 名成员，${delta}；${board.people.length} 名贡献者，合入 PR ${board.summary.merged} 个，数据 ${(json.length / 1024).toFixed(0)} KB`);

@@ -16,16 +16,21 @@ https://github.com/user-attachments/assets/dc2b66ae-a611-4795-876f-30dbd8007c09
 
 ```bash
 node scripts/upload.mjs
+# 发布每周日 23:59:59（UTC+8）截止的周快照
+node scripts/upload.mjs --weekly
 ```
 
 脚本拉取组织数据，在本机计算贡献度，再把 `scripts/upload.mjs` 中 `SITE_FILES` 列出的站点文件（六个页面、`engine.js`、`assets/` 下的脚本与 `tokens.css`、`.nojekyll`、图标和宣传动图）与 `data/board.json` 一次提交到 `gh-pages`。只上传与 `gh-pages` 不同的文件；内容没变时不提交，失败时退出码非 0。
 
-拉取结果缓存在 `CACHE_DIR/<ORG>.json`，下次只拉上次之后的变动：每小时运行一次时约半分钟、约 55 点 GraphQL 额度、约 40 次 REST 请求。没有可用缓存时全量拉取，约六分钟、约 770 点、约 420 次 REST 请求。每次运行另外重新拉取约 1/24 的已缓存数据与缓存比对，每小时运行时一天全部校验一遍；缓存损坏或版本不符时自动全量拉取。
+普通运行使用当前时间；`--weekly` 把截止点固定在当前北京周的周日 `23:59:59`。脚本会先裁剪晚于截止点的 PR、issue、评论、review、直接 commit、关闭状态和计数，再让引擎按同一时刻计分，因此展示字段与分数共用一个严格口径。GitHub 定时任务延迟到周一凌晨时，仍归属刚结束的周日。需要重算指定历史时刻时设置 `SNAPSHOT_CUTOFF`（ISO 时间；兼容旧变量 `AS_OF`）。
+
+拉取结果缓存在 `CACHE_DIR/<ORG>.json`，下次只拉上次之后的变动：有缓存的普通增量运行约半分钟、约 55 点 GraphQL 额度、约 40 次 REST 请求。没有可用缓存时全量拉取，约六分钟、约 770 点、约 420 次 REST 请求；GitHub 限流和退避会显著拉长实际耗时，2026-12-12 冷缓存实测约 142 分钟。每次普通运行另外重新拉取约 1/24 的已缓存数据与缓存比对；每周任务会完整校验一次缓存，因此请求量更接近全量，但不重建未变化的缓存结构。缓存损坏或版本不符时自动全量拉取。
 
 | 参数 | 作用 |
 |---|---|
 | `--dry-run` | 只拉取和计算，结果写到 `dist/board.json`，不发布；仍读取 `gh-pages`，报告内容有没有变化 |
 | `--no-cache` | 不读缓存，全量拉取后重建缓存 |
+| `--weekly` | 按北京周日 `23:59:59` 固定截止，并在本轮完整校验缓存 |
 | `--verbose` | 另外输出各仓库的同步方式、重试，以及各阶段的耗时和请求数 |
 
 默认只输出开始、拉取完成与结论三行；遇到限流暂停或校验发现缓存不符时各多一行。结论行在成功和失败时格式相同：
@@ -42,6 +47,9 @@ node scripts/upload.mjs
 | `PAGES_REPO` | 发布仓库 | `nwverse/contribution` |
 | `PAGES_BRANCH` | 发布分支 | `gh-pages` |
 | `CACHE_DIR` | 缓存目录 | `$XDG_CACHE_HOME/contribution`，未设置 `XDG_CACHE_HOME` 时为 `~/.cache/contribution` |
+| `WEEKLY_SNAPSHOT` | 设为 `1`/`true` 时等同 `--weekly` | 未设置 |
+| `SNAPSHOT_CUTOFF` | ISO 截止时间；设置后按该时刻严格裁剪和计分 | 未设置；`--weekly` 自动计算周日 23:59:59（UTC+8） |
+| `AS_OF` | `SNAPSHOT_CUTOFF` 的兼容旧名 | 未设置 |
 
 token 权限：
 
@@ -50,7 +58,7 @@ token 权限：
 
 ### 定时上传
 
-`.github/workflows/upload.yml` 在 `main` 上每小时第 32 分钟运行一次上传脚本，GitHub 的定时任务可能推迟几分钟到几十分钟。在 Actions 页面手动运行时可勾选只拉取不发布（`--dry-run`）。有缓存时一轮约一两分钟；没有缓存时全量拉取，2026-12-12 实测约 142 分钟（含限流和 502 退避）。被取消的一轮不会留下缓存，下一轮仍是全量，所以 job 超时按全量留余量，设为 300 分钟（GitHub 托管 runner 的上限是 360 分钟）。
+`.github/workflows/upload.yml` 每周日 15:59 UTC（北京时间 23:59）运行一次 `scripts/upload.mjs --weekly`，固定发布刚结束的北京周日 23:59:59 周快照。GitHub 的定时任务可能推迟几分钟到几十分钟；脚本按北京日历计算截止点，周一凌晨启动仍归属刚结束的周日。在 Actions 页面手动运行时默认使用周截止，也可取消勾选只按当前时间运行、勾选 `--dry-run`，或填写 ISO `snapshot_cutoff` 重算指定时刻。有缓存时普通增量一轮约一两分钟；周任务会完整校验缓存，冷缓存全量拉取在 2026-12-12 实测约 142 分钟（含限流和 502 退避）。被取消的一轮不会留下缓存，下一轮仍是全量，所以 job 超时按 GitHub 托管 runner 上限设为 360 分钟。
 
 仓库管理员在 Settings → Environments 新建 `board-upload`，「Deployment branches and tags」只允许 `main`，再在这个 environment 里配置 secret：
 

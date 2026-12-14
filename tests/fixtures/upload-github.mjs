@@ -34,7 +34,10 @@ vm.runInNewContext = function (...args) {
   const out = runInNewContext.apply(this, args);
   if (typeof out?.computeBoard === 'function') {
     const computeBoard = out.computeBoard;
-    out.computeBoard = (data, rules) => computeBoard(data, rules, now.getTime());
+    out.computeBoard = (data, rules) => {
+      const cutoff = process.env.SNAPSHOT_CUTOFF ? Date.parse(process.env.SNAPSHOT_CUTOFF) : null;
+      return computeBoard(data, rules, Number.isFinite(cutoff) ? cutoff : now.getTime());
+    };
   }
   return out;
 };
