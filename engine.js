@@ -26,10 +26,10 @@ const RULES = {
   // 一个 PR 出现多个模型时取系数最高的；出现系数低于 1 的扣分工具时按扣分计。
   models: [
     { key: 'trae', family: '其他', short: 'TRAE CLI', label: 'TRAE CLI', weight: 0.94, pattern: /^trae([\s-]+(cli|agent|ide))?$/i },
-    { key: 'opus', family: 'Claude', short: 'Opus', label: 'Claude Opus', weight: 1.18, pattern: /^(claude[\s-]+opus|(claude[\s-]+)?opus[\s-]+v?\d[\w.-]*([\s-]+[\w.-]+)*)$/i },
-    { key: 'fable', family: 'Claude', short: 'Fable', label: 'Claude Fable', weight: 1.15, pattern: /^(claude[\s-]+fable|(claude[\s-]+)?fable[\s-]+v?\d[\w.-]*([\s-]+[\w.-]+)*)$/i },
-    { key: 'sonnet', family: 'Claude', short: 'Sonnet', label: 'Claude Sonnet', weight: 1.12, pattern: /^(claude[\s-]+sonnet|(claude[\s-]+)?sonnet[\s-]+v?\d[\w.-]*([\s-]+[\w.-]+)*)$/i },
-    { key: 'haiku', family: 'Claude', short: 'Haiku', label: 'Claude Haiku', weight: 1.06, pattern: /^(claude[\s-]+haiku|(claude[\s-]+)?haiku[\s-]+v?\d[\w.-]*([\s-]+[\w.-]+)*)$/i },
+    { key: 'opus', family: 'Claude', short: 'Opus', label: 'Claude Opus', weight: 1.18, pattern: /^(?:[\w.-]+\/)*(claude[\s-]+opus|(claude[\s-]+)?opus[\s-]*v?\d[\w.-]*(?:[\s-]+[\w.-]+)*)$/i },
+    { key: 'fable', family: 'Claude', short: 'Fable', label: 'Claude Fable', weight: 1.15, pattern: /^(?:[\w.-]+\/)*(claude[\s-]+fable|(claude[\s-]+)?fable[\s-]*v?\d[\w.-]*(?:[\s-]+[\w.-]+)*)$/i },
+    { key: 'sonnet', family: 'Claude', short: 'Sonnet', label: 'Claude Sonnet', weight: 1.12, pattern: /^(?:[\w.-]+\/)*(claude[\s-]+sonnet|(claude[\s-]+)?sonnet[\s-]*v?\d[\w.-]*(?:[\s-]+[\w.-]+)*)$/i },
+    { key: 'haiku', family: 'Claude', short: 'Haiku', label: 'Claude Haiku', weight: 1.06, pattern: /^(?:[\w.-]+\/)*(claude[\s-]+haiku|(claude[\s-]+)?haiku[\s-]*v?\d[\w.-]*(?:[\s-]+[\w.-]+)*)$/i },
     { key: 'claude', family: 'Claude', short: '未注明型号', label: 'Claude 未注明型号', weight: 1.06, pattern: /^claude([\s-]+code|\[bot\])?$/i },
     { key: 'gptTop', family: 'GPT', short: 'Astra、Pro', label: 'GPT Astra / Pro', weight: 1.12, pattern: /\bgpt\b[\w. -]*?\b(astra|pro)\b/i },
     { key: 'gptSol', family: 'GPT', short: 'Sol', label: 'GPT Sol', weight: 1.09, pattern: /\bgpt\b[\w. -]*?\bsol\b/i },
