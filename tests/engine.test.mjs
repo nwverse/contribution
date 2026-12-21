@@ -90,6 +90,8 @@ test('AI signatures from Claude Code, Codex, Cursor and TRAE are recognized', ()
     ['Claude', 'claude'], ['Claude Code', 'claude'], ['claude[bot]', 'claude'],
     ['Claude Opus 5.5', 'opus'], ['Claude Opus 5.5 (1M context)', 'opus'], ['Claude Opus', 'opus'], ['claude-opus-4-7', 'opus'],
     ['Alex Chen (Claude Opus 5.5)', 'opus'],
+    ['Agent (persona/opus5.5)', 'opus'], ['persona/opus5.5', 'opus'], ['opus5.5', 'opus'],
+    ['Agent (persona/sonnet5)', 'sonnet'], ['tool/fable4.2', 'fable'],
     ['Claude Fable 5.1', 'fable'], ['Claude Sonnet 5.5', 'sonnet'], ['Claude Haiku 5.5', 'haiku'],
     ['Codex', 'gpt'], ['GPT-6 (Codex)', 'gpt'], ['Codex (GPT-6-Astra)', 'gptTop'], ['GPT-6.1 Sol', 'gptSol'],
     ['Gemini', 'gemini'], ['Gemini 2.5 Flash', 'gemini'], ['Gemini CLI', 'gemini'], ['Gemini 3 Pro', 'geminiPro'],
